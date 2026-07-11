@@ -53,6 +53,49 @@ class ScrollMode(Enum):
 # Modo de scroll
 SCROLL_MODE = ScrollMode.AUTO_VIDEO_LIST
 
+# ============ AUTO VIDEO LIST CONFIGS =================
+# Tiempo de espera antes de que se haga scroll al usar modo scroll automático
+SCROLL_PAUSA_MIN = 4.0
+SCROLL_PAUSA_MAX = 10.0
+
+# Determina cuánto se despalará en vertical el scroll al usar modo scroll automático
+SCROLL_DESPLAZAMIENTO_MIN = 300
+SCROLL_DESPLAZAMIENTO_MAX = 950
+
+# Determina cuanto dura la pausa cuando ya no se puede hacer scroll en la página antes de recargar la página
+SCROLLING_END_PAUSA_MIN = 15.0
+SCROLLING_END_PAUSA_MAX = 35.0
+
+# Tiempo de espera para simular a un humano mirando fijamente la pantalla despues de que cargara el contenido
+PAGE_ON_RELOAD_VIDEO_LIST_WAIT_TIME_MIN = 6.0
+PAGE_ON_RELOAD_VIDEO_LIST_WAIT_TIME_MAX = 10.0
+
+# ============ AUTO VIDEO INDIVIDUAL CONFIGS =================
+# Simulación de retención humana por video.
+# 25% de las veces (Skip Rápido): El video no convenció.            Duración ejemplo -> 1.5 a 3 segundos.
+# 55% de las veces (Consumo Normal): Vemos un fragmento promedio.   Duración ejemplo -> 4 a 8.5 segundos.
+# 20% de las veces (Alta Retención): El video estuvo interesante.   Duración ejemplo -> 9 a 16 segundos.
+RETENCION_BAJA_MIN = 1.5
+RETENCION_BAJA_MAX = 3.0
+
+RETENCION_NORMAL_MIN = 4.0
+RETENCION_NORMAL_MAX = 8.5
+
+RETENCION_ALTA_MIN = 9.0
+RETENCION_ALTA_MAX = 16.0
+
+# Límite de videos individuales vistos antes de recargar la página
+PAGE_VIDEO_LIMIT_TO_RELOAD_MIN = 25
+PAGE_VIDEO_LIMIT_TO_RELOAD_MAX = 40
+
+# Pausa previa a la recarga (Simulando distracción humana o lectura de comentarios)
+PAGE_TIME_TO_RELOAD_MIN = 15.0
+PAGE_TIME_TO_RELOAD_MAX = 30.0
+
+# Tiempo de espera para simular a un humano mirando fijamente la pantalla despues de que cargara el contenido
+PAGE_ON_RELOAD_VIDEO_INDIVIDUAL_WAIT_TIME_MIN = 2.0
+PAGE_ON_RELOAD_VIDEO_INDIVIDUAL_WAIT_TIME_MAX = 5.0
+
 # Límites de memoria caché para  el Navegador (en bytes)
 CACHE_DISCO_MAX_BYTES = "104857600"  # 100 MB
 CACHE_MEDIA_MAX_BYTES = "52428800"  # 50 MB

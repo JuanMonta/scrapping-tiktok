@@ -14,9 +14,10 @@ DESCRIPCIÓN:
 """
 
 import os
-from playwright.sync_api import sync_playwright
 import json
 import time
+import random
+from playwright.sync_api import sync_playwright
 import config
 
 # Configuración de rutas
@@ -112,8 +113,8 @@ def iniciar_recoleccion_persistente():
                     "--disable-blink-features=AutomationControlled",
                     "--start-maximized",
                     # LÍMITES DE ALMACENAMIENTO:
-                    "--disk-cache-size=104857600",  # Limita la caché general a máximo 100 MB
-                    "--media-cache-size=52428800",  # Limita la caché de videos/audio a máximo 50 MB
+                    f"--disk-cache-size={config.CACHE_DISCO_MAX_BYTES}",  # Limita la caché general a máximo 100 MB
+                    f"--media-cache-size={config.CACHE_MEDIA_MAX_BYTES}",  # Limita la caché de videos/audio a máximo 50 MB
                 ],
                 ignore_default_args=["--enable-automation", "--no-sandbox"],
                 viewport=None,
@@ -163,25 +164,217 @@ def iniciar_recoleccion_persistente():
                     pagina.wait_for_timeout(500)
 
             elif config.SCROLL_MODE == config.ScrollMode.AUTO_VIDEO_LIST:
-                # --- LOOP DE SCROLL AUTOMÁTICO EN LISTAS ---
-                print("[AUTO] Iniciando scroll automático en segundo plano...")
-                while True:
-                    # Desplaza la página 800 píxeles hacia abajo sin usar tu mouse real
-                    pagina.evaluate("window.scrollBy(0, 800);")
+                # --- LOOP DE SCROLL AUTOMÁTICO CON PERRO GUARDIÁN (WATCHDOG) ---
+                print(
+                    "[AUTO] Iniciando scroll automático con protección anti-estancamiento..."
+                )
 
-                    # Esperamos 5 segundos para dar tiempo a que carguen los nuevos videos y la API responda
-                    pagina.wait_for_timeout(5000)
+                # Contadores de estado para el Watchdog
+                scrolls_sin_novedad = 0
+                total_videos_anterior = len(VIDEOS_CAPTURA_MEMORIA)
+
+                # Límite: Si hacemos 8 scrolls (aprox. 40 segs) sin recibir ni un video nuevo, recargamos.
+                MAX_SCROLLS_ESTANCADO = 8
+
+                while True:
+                    # Ejecutamos el scroll humanizado (con una pequeña variación aleatoria de tiempo)
+                    desplazamiento_humanizado = random.randint(
+                        config.SCROLL_DESPLAZAMIENTO_MIN,
+                        config.SCROLL_DESPLAZAMIENTO_MAX,
+                    )
+                    # pagina.mouse.wheel(0, desplazamiento_humanizado)
+                    pagina.evaluate(f"window.scrollBy(0, {desplazamiento_humanizado});")
+                    tiempo_espera_scroll = round(
+                        random.uniform(
+                            config.SCROLL_PAUSA_MIN, config.SCROLL_PAUSA_MAX
+                        ),
+                        1,
+                    )
+                    tiempo_espera_scroll_milis = int(tiempo_espera_scroll * 1000)
+                    pagina.wait_for_timeout(tiempo_espera_scroll_milis)
+
+                    # Verificamos el radar de red: ¿Creció nuestro botín?
+                    total_videos_actual = len(VIDEOS_CAPTURA_MEMORIA)
+
+                    if total_videos_actual > total_videos_anterior:
+                        # ¡Éxito! Llegaron videos nuevos. Reiniciamos la alarma.
+                        scrolls_sin_novedad = 0
+                        total_videos_anterior = total_videos_actual
+                    else:
+                        # No llegó nada nuevo en este intento
+                        scrolls_sin_novedad += 1
+                        print(
+                            f"  ⚠️ [Watchdog] Scroll {scrolls_sin_novedad}/{MAX_SCROLLS_ESTANCADO} sin recibir datos nuevos de la API..."
+                        )
+
+                    # ¿Alcanzamos el límite de estancamiento?
+                    if scrolls_sin_novedad >= MAX_SCROLLS_ESTANCADO:
+                        print(
+                            "\n🛑 [FEED ESTANCADO DETECTADO] TikTok dejó de enviar videos o el DOM se saturó."
+                        )
+
+                        # Pausa humanizada de cortesía (Simulando a un usuario que nota la página trabada)
+                        tiempo_pausa_reload = round(
+                            random.uniform(
+                                config.SCROLLING_END_PAUSA_MIN,
+                                config.SCROLLING_END_PAUSA_MAX,
+                            ),
+                            1,
+                        )
+                        print(
+                            f"☕ Simulando distracción humana antes de refrescar ({tiempo_pausa_reload}s)..."
+                        )
+                        pagina.wait_for_timeout(int(tiempo_pausa_reload * 1000))
+
+                        print(
+                            "🔄 Recargando la página para limpiar memoria y solicitar un feed fresco..."
+                        )
+                        try:
+                            # Recargamos y esperamos a que la red se estabilice de nuevo
+                            pagina.reload(timeout=60000)
+                            pagina.wait_for_load_state("networkidle", timeout=20000)
+
+                            # Simula al humano mirando fijamente el contenido nuevo en pantalla
+                            tiempo_observacion = round(
+                                random.uniform(
+                                    config.PAGE_ON_RELOAD_VIDEO_LIST_WAIT_TIME_MIN,
+                                    config.PAGE_ON_RELOAD_VIDEO_LIST_WAIT_TIME_MAX,
+                                ),
+                                1,
+                            )
+                            tiempo_observacion_milis = int(tiempo_observacion * 1000)
+                            print(
+                                f"👀 Usuario observando nuevo contenido por {tiempo_observacion} segundos..."
+                            )
+                            pagina.wait_for_timeout(tiempo_observacion_milis)
+
+                        except Exception as e_reload:
+                            print(
+                                f"  ⚠️ Aviso durante la recarga (la red puede ser lenta): {e_reload}"
+                            )
+                            # Si falla el reload suave, forzamos un goto directo a la URL
+                            pagina.goto(config.URL_OBJETIVO_TAG, timeout=60000)
+
+                        # Reset completo de los contadores del Watchdog
+                        scrolls_sin_novedad = 0
+                        total_videos_anterior = len(VIDEOS_CAPTURA_MEMORIA)
+                        print(
+                            "✅ Página recargada exitosamente. Reanudando el radar de red...\n"
+                        )
 
             elif config.SCROLL_MODE == config.ScrollMode.AUTO_VIDEO_INDIVIDUAL:
-                # --- LOOP DE SCROLL AUTOMÁTICO PARA VIDEOS INDIVIDUALES ---
-                print("[AUTO] Iniciando salto de videos de uno en uno...")
-                while True:
-                    # Simula presionar la tecla "Flecha Abajo" directamente en el navegador
-                    pagina.keyboard.press("ArrowDown")
+                # --- LOOP DE SCROLL AUTOMÁTICO HUMANIZADO PARA VIDEOS INDIVIDUALES ---
+                print(
+                    "[AUTO] Iniciando consumo humanizado de videos con protección de RAM..."
+                )
 
-                    # Le damos 5 segundos a cada video para simular comportamiento humano
-                    # y permitir que la API cargue el siguiente lote en la red
-                    pagina.wait_for_timeout(5000)
+                # Contadores para el control de sesión y limpieza de DOM
+                videos_vistos_sesion = 0
+                # Recargar tras ver entre 'x'cantidad de videos
+                limite_para_recargar = random.randint(
+                    config.PAGE_VIDEO_LIMIT_TO_RELOAD_MIN,
+                    config.PAGE_VIDEO_LIMIT_TO_RELOAD_MAX,
+                )
+
+                while True:
+                    # Simula presionar "Flecha Abajo" para pasar al siguiente video
+                    pagina.keyboard.press("ArrowDown")
+                    videos_vistos_sesion += 1
+
+                    # Curva de Retención Humana (Simulando cuánto tiempo te quedas viendo el clip)
+                    probabilidad = (
+                        random.random()
+                    )  # Genera un número decimal entre 0.0 y 1.0
+
+                    if probabilidad < 0.25:
+                        # 25% de las veces: Video aburrido, lo saltas rápido
+                        tiempo_espera = round(
+                            random.uniform(
+                                config.RETENCION_BAJA_MIN, config.RETENCION_BAJA_MAX
+                            ),
+                            1,
+                        )
+                        tipo_vista = "⏭️ [Skip rápido]   "
+                    elif probabilidad < 0.80:
+                        # 55% de las veces: Consumo normal del feed
+                        tiempo_espera = round(
+                            random.uniform(
+                                config.RETENCION_NORMAL_MIN, config.RETENCION_NORMAL_MAX
+                            ),
+                            1,
+                        )
+                        tipo_vista = "👀 [Consumo normal]"
+                    else:
+                        # 20% de las veces: Video interesante, te quedas más tiempo
+                        tiempo_espera = round(
+                            random.uniform(
+                                config.RETENCION_ALTA_MIN, config.RETENCION_ALTA_MAX
+                            ),
+                            1,
+                        )
+                        tipo_vista = "⭐ [Alta retención]"
+
+                    print(
+                        f"  📺 Video #{videos_vistos_sesion:02d}/{limite_para_recargar} | {tipo_vista} -> Esperando {tiempo_espera}s..."
+                    )
+
+                    # Convertimos a milisegundos para Playwright
+                    pagina.wait_for_timeout(int(tiempo_espera * 1000))
+
+                    # ¿Alcanzamos el límite higiénico para liberar memoria RAM?
+                    if videos_vistos_sesion >= limite_para_recargar:
+                        print(
+                            f"\n🧹 [LIMPIEZA DE DOM] Se vieron {videos_vistos_sesion} videos continuos. La memoria RAM empieza a saturarse."
+                        )
+
+                        # Pausa previa a la recarga (Simulando distracción humana o lectura de comentarios)
+                        pausa_recarga = round(
+                            random.uniform(
+                                config.PAGE_TIME_TO_RELOAD_MIN,
+                                config.PAGE_TIME_TO_RELOAD_MAX,
+                            ),
+                            1,
+                        )
+                        print(
+                            f"☕ Simulando distracción antes de refrescar el feed ({pausa_recarga} segundos)..."
+                        )
+                        pagina.wait_for_timeout(int(pausa_recarga * 1000))
+
+                        print(
+                            "🔄 Refrescando pestaña para destruir reproductores de video acumulados en RAM..."
+                        )
+                        try:
+                            pagina.reload(timeout=60000)
+                            pagina.wait_for_load_state("networkidle", timeout=20000)
+
+                            # Simula al humano mirando fijamente el contenido nuevo en pantalla
+                            tiempo_observacion = round(
+                                random.uniform(
+                                    config.PAGE_ON_RELOAD_VIDEO_INDIVIDUAL_WAIT_TIME_MIN,
+                                    config.PAGE_ON_RELOAD_VIDEO_INDIVIDUAL_WAIT_TIME_MAX,
+                                ),
+                                1,
+                            )
+                            tiempo_observacion_milis = int(tiempo_observacion * 1000)
+                            print(
+                                f"👀 Usuario observando nuevo contenido por {tiempo_observacion} segundos..."
+                            )
+                            pagina.wait_for_timeout(tiempo_observacion_milis)
+
+                        except Exception as e_reload:
+                            print(f"  ⚠️ Aviso en reload (red lenta): {e_reload}")
+                            # Si falla el reload, forzamos navegación directa a la URL objetivo
+                            pagina.goto(config.URL_OBJETIVO_TAG, timeout=60000)
+
+                        # Reinicio completo del ciclo
+                        videos_vistos_sesion = 0
+                        limite_para_recargar = random.randint(
+                            config.PAGE_VIDEO_LIMIT_TO_RELOAD_MIN,
+                            config.PAGE_VIDEO_LIMIT_TO_RELOAD_MAX,
+                        )
+                        print(
+                            f"✅ Memoria liberada. Próxima recarga programada en {limite_para_recargar} videos.\n"
+                        )
 
         except KeyboardInterrupt:
             print("\nDeteniendo el radar de forma segura por el usuario...")
