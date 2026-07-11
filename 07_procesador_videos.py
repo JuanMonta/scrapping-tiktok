@@ -132,6 +132,10 @@ def procesar_videos():
             "ignoreerrors": True,
             "retries": 3,
             "fragment_retries": 3,
+            # Le decimos a YT-DLP dónde está FFMPEG Y FFPROBE directamente
+            "ffmpeg_location": CARPETA_FFMPEG,
+            # DEFENSAS ANTIBOT
+            "cookiesfrombrowser": ("edge",),
         }
 
         # Si es nuevo, pedimos que descargue el audio y extraiga el MP3
