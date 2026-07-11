@@ -72,6 +72,12 @@ def procesar_videos():
     os.makedirs(DIRECTORIO_RAIZ, exist_ok=True)
     maestro_videos = cargar_maestro()
 
+    # 🆕 CONTADORES PARA LA ALEATORIEDAD TOTAL DE LOTES
+    contador_peticiones_reales = 0
+    lote_aleatorio_objetivo = random.randint(
+        7, 13
+    )  # El primer lote durará entre 7 y 13 videos
+
     for index, url in enumerate(enlaces):
         video_id = extraer_id_de_url(url)
         if not video_id:
@@ -245,9 +251,35 @@ def procesar_videos():
             print(f"  --> ❌ Error al procesar: {e}")
 
         # Tiempos de descanso humanizados
+        # Estrategia de RATE LIMITING (Lotes dinámicos + Tiempos impredecibles)
         if index < len(enlaces) - 1 and (es_nuevo or hacer_actualizacion):
-            tiempo_pausa = round(random.uniform(4.5, 8.5), 1)
-            time.sleep(tiempo_pausa)
+            contador_peticiones_reales += 1
+
+            # ¿Alcanzamos el tamaño del lote aleatorio definido para este ciclo?
+            if contador_peticiones_reales >= lote_aleatorio_objetivo:
+                tiempo_descanso = round(random.uniform(60.0, 180.0), 1)
+                print(
+                    f"\n☕ [PAUSA DE LOTE LARGA] Se completó un lote aleatorio de {contador_peticiones_reales} peticiones reales."
+                )
+                print(
+                    f"   Simulando distracción humana profunda. Volvemos en {tiempo_descanso} segundos..."
+                )
+
+                time.sleep(tiempo_descanso)
+
+                # Reiniciamos el contador de este lote y recalculamos el tamaño del SIGUIENTE lote
+                contador_peticiones_reales = 0
+                lote_aleatorio_objetivo = random.randint(7, 13)
+                print(
+                    f"   🎯 Siguiente descanso programado automáticamente después de {lote_aleatorio_objetivo} videos.\n"
+                )
+            else:
+                # Pausa aleatoria normal entre videos individuales
+                tiempo_pausa = round(random.uniform(3.0, 15.0), 1)
+                print(
+                    f"  ⏱️ (Esperando {tiempo_pausa}s de cortesía antes del siguiente...)"
+                )
+                time.sleep(tiempo_pausa)
 
 
 if __name__ == "__main__":
