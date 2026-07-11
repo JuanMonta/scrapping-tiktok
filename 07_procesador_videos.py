@@ -19,35 +19,29 @@ import random
 import re
 from datetime import datetime
 import yt_dlp
+import config
+
+# Configuración de rutas
+# Aseguramos la creación de carpetas utilizando las rutas centralizadas
+os.makedirs(config.DIR_REGISTROS, exist_ok=True)
 
 # INYECCIÓN DINÁMICA DE FFMPEG AL PATH
-CARPETA_FFMPEG = r"D:\JellyFinServer\JellyFinTools"
-if os.path.exists(CARPETA_FFMPEG):
-    os.environ["PATH"] += os.path.pathsep + CARPETA_FFMPEG
+if os.path.exists(config.CARPETA_FFMPEG):
+    os.environ["PATH"] += os.path.pathsep + config.CARPETA_FFMPEG
 else:
-    print(f"[ALERTA] No se encontró la carpeta de FFmpeg en: {CARPETA_FFMPEG}")
-
-REGISTROS_DIR = os.path.join(os.getcwd(), "registros")
-
-# Configuración de rutas principales
-ARCHIVO_ENLACES = os.path.join(REGISTROS_DIR, "enlaces_videos.txt")
-DIRECTORIO_RAIZ = "videos_tiktok_scrap"
-
-# RUTAS PARA EL ARCHIVO MAESTRO
-ARCHIVO_MAESTRO = os.path.join(REGISTROS_DIR, "registro_maestro_videos.json")
-DIAS_PARA_ACTUALIZAR = 7
+    print(f"[ALERTA] No se encontró la carpeta de FFmpeg en: {config.CARPETA_FFMPEG}")
 
 
 def cargar_maestro():
-    if os.path.exists(ARCHIVO_MAESTRO):
-        with open(ARCHIVO_MAESTRO, "r", encoding="utf-8") as f:
+    if os.path.exists(config.ARCHIVO_MAESTRO):
+        with open(config.ARCHIVO_MAESTRO, "r", encoding="utf-8") as f:
             return json.load(f)
     return {}
 
 
 def guardar_maestro(datos):
-    os.makedirs(REGISTROS_DIR, exist_ok=True)
-    with open(ARCHIVO_MAESTRO, "w", encoding="utf-8") as f:
+    os.makedirs(config.DIR_REGISTROS, exist_ok=True)
+    with open(config.ARCHIVO_MAESTRO, "w", encoding="utf-8") as f:
         json.dump(datos, f, indent=4, ensure_ascii=False)
 
 
@@ -57,26 +51,26 @@ def extraer_id_de_url(url):
 
 
 def procesar_videos():
-    if not os.path.exists(ARCHIVO_ENLACES):
+    if not os.path.exists(config.ARCHIVO_ENLACES):
         print(
-            f"[ERROR] No se encontró '{ARCHIVO_ENLACES}'. Ejecuta '02_analizar_botin.py' primero."
+            f"[ERROR] No se encontró '{config.ARCHIVO_ENLACES}'. Ejecuta '02_analizar_botin.py' primero."
         )
         return
 
-    with open(ARCHIVO_ENLACES, "r", encoding="utf-8") as f:
+    with open(config.ARCHIVO_ENLACES, "r", encoding="utf-8") as f:
         enlaces = [linea.strip() for linea in f if linea.strip()]
 
     if not enlaces:
         return
 
-    os.makedirs(DIRECTORIO_RAIZ, exist_ok=True)
+    os.makedirs(config.DIR_VIDEOS_SCRAP, exist_ok=True)
     maestro_videos = cargar_maestro()
 
-    # 🆕 CONTADORES PARA LA ALEATORIEDAD TOTAL DE LOTES
+    # CONTADORES PARA LA ALEATORIEDAD TOTAL DE LOTES DE VIDEOS A PROCESAR
     contador_peticiones_reales = 0
     lote_aleatorio_objetivo = random.randint(
-        7, 13
-    )  # El primer lote durará entre 7 y 13 videos
+        config.LOTE_TAMANO_MIN, config.LOTE_TAMANO_MAX
+    )
 
     for index, url in enumerate(enlaces):
         video_id = extraer_id_de_url(url)
@@ -99,14 +93,14 @@ def procesar_videos():
             )
             dias_pasados = (ahora - fecha_ultima_rev).days
 
-            if dias_pasados >= DIAS_PARA_ACTUALIZAR:
+            if dias_pasados >= config.DIAS_PARA_ACTUALIZAR_METRICAS:
                 hacer_actualizacion = True
                 ruta_analitica_destino = maestro_videos[video_id]["ruta_analitica"]
                 print(
                     f"\n[{index + 1}/{len(enlaces)}] 🔄 ACTUALIZANDO MÉTRICAS: {url} (Pasaron {dias_pasados} días)"
                 )
             else:
-                faltan = DIAS_PARA_ACTUALIZAR - dias_pasados
+                faltan = config.DIAS_PARA_ACTUALIZAR_METRICAS - dias_pasados
                 print(
                     f"\n[{index + 1}/{len(enlaces)}] ⏭️ [SALTADO] {video_id} - Faltan {faltan} días para su próxima actualización."
                 )
@@ -117,7 +111,7 @@ def procesar_videos():
                 "%H"
             )
             ruta_directorio = os.path.join(
-                DIRECTORIO_RAIZ, carpeta_fecha, carpeta_hora, timestamp_actual
+                config.DIR_VIDEOS_SCRAP, carpeta_fecha, carpeta_hora, timestamp_actual
             )
             os.makedirs(ruta_directorio, exist_ok=True)
             ruta_analitica_destino = os.path.join(
@@ -133,7 +127,7 @@ def procesar_videos():
             "retries": 3,
             "fragment_retries": 3,
             # Le decimos a YT-DLP dónde está FFMPEG Y FFPROBE directamente
-            "ffmpeg_location": CARPETA_FFMPEG,
+            "ffmpeg_location": config.CARPETA_FFMPEG,
             # DEFENSAS ANTIBOT
             "cookiesfrombrowser": ("edge",),
         }
@@ -150,7 +144,7 @@ def procesar_videos():
             ]
             opciones_ydl["outtmpl"] = os.path.join(ruta_directorio, "audio.%(ext)s")
         else:
-            # 🆕 Si es actualización, APAGAMOS LA DESCARGA
+            # Si es actualización, APAGAMOS LA DESCARGA
             opciones_ydl["skip_download"] = True
 
         try:
@@ -208,9 +202,7 @@ def procesar_videos():
                         "hashtags": hashtags_limpios,
                         "fecha_publicacion_original": info_video.get("upload_date"),
                         "fecha_primer_scraping": ahora.strftime("%Y-%m-%d %H:%M:%S"),
-                        "historial_metricas": [
-                            nuevas_metricas
-                        ],  # 🆕 Lista de historial
+                        "historial_metricas": [nuevas_metricas],  # Lista de historial
                     }
 
                     # Registrar en el maestro
@@ -261,7 +253,9 @@ def procesar_videos():
 
             # ¿Alcanzamos el tamaño del lote aleatorio definido para este ciclo?
             if contador_peticiones_reales >= lote_aleatorio_objetivo:
-                tiempo_descanso = round(random.uniform(60.0, 180.0), 1)
+                tiempo_descanso = round(
+                    random.uniform(config.PAUSA_LOTE_MIN, config.PAUSA_LOTE_MAX), 1
+                )
                 print(
                     f"\n☕ [PAUSA DE LOTE LARGA] Se completó un lote aleatorio de {contador_peticiones_reales} peticiones reales."
                 )
@@ -273,13 +267,20 @@ def procesar_videos():
 
                 # Reiniciamos el contador de este lote y recalculamos el tamaño del SIGUIENTE lote
                 contador_peticiones_reales = 0
-                lote_aleatorio_objetivo = random.randint(7, 13)
+                lote_aleatorio_objetivo = random.randint(
+                    config.LOTE_TAMANO_MIN, config.LOTE_TAMANO_MAX
+                )
                 print(
                     f"   🎯 Siguiente descanso programado automáticamente después de {lote_aleatorio_objetivo} videos.\n"
                 )
             else:
                 # Pausa aleatoria normal entre videos individuales
-                tiempo_pausa = round(random.uniform(3.0, 15.0), 1)
+                tiempo_pausa = round(
+                    random.uniform(
+                        config.PAUSA_CORTESIA_MIN, config.PAUSA_CORTESIA_MAX
+                    ),
+                    1,
+                )
                 print(
                     f"  ⏱️ (Esperando {tiempo_pausa}s de cortesía antes del siguiente...)"
                 )

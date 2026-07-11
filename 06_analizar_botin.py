@@ -14,10 +14,12 @@ DESCRIPCIÓN:
 
 import os
 import json
+import config
 
-# Carpeta donde están almacenados los JSON
-CAPTURAS_DIR = os.path.join(os.getcwd(), "capturas")
-ARCHIVO_SALIDA = "registros/enlaces_videos.txt"
+# Configuración de rutas
+# Aseguramos la creación de carpetas utilizando las rutas centralizadas
+os.makedirs(config.DIR_CAPTURAS, exist_ok=True)
+os.makedirs(config.DIR_REGISTROS, exist_ok=True)
 
 
 def extraer_urls_de_datos(datos):
@@ -68,15 +70,15 @@ def extraer_urls_de_datos(datos):
 
 
 def buscar_videos_en_capturas():
-    if not os.path.exists(CAPTURAS_DIR):
+    if not os.path.exists(config.DIR_CAPTURAS):
         print(
-            f"La carpeta '{CAPTURAS_DIR}' no existe todavía. Ejecuta primero 'recolector_nativo.py'."
+            f"La carpeta '{config.DIR_CAPTURAS}' no existe todavía. Ejecuta primero 'recolector_nativo.py'."
         )
         return
 
     archivos = [
         f
-        for f in os.listdir(CAPTURAS_DIR)
+        for f in os.listdir(config.DIR_CAPTURAS)
         if f.startswith("api_capturada_") and f.endswith(".json")
     ]
 
@@ -88,7 +90,7 @@ def buscar_videos_en_capturas():
 
     for archivo in archivos:
         try:
-            ruta_completa = os.path.join(CAPTURAS_DIR, archivo)
+            ruta_completa = os.path.join(config.DIR_CAPTURAS, archivo)
             with open(ruta_completa, "r", encoding="utf-8") as f:
                 datos = json.load(f)
 
@@ -100,12 +102,12 @@ def buscar_videos_en_capturas():
                 )
 
                 # Guardamos los enlaces en un archivo txt
-                with open(ARCHIVO_SALIDA, "w", encoding="utf-8") as f_salida:
+                with open(config.ARCHIVO_ENLACES, "w", encoding="utf-8") as f_salida:
                     for url in urls_extraidas:
                         f_salida.write(f"{url}\n")
 
                 print(
-                    f"✅ ¡Se han guardado {len(urls_extraidas)} enlaces en '{ARCHIVO_SALIDA}'!"
+                    f"✅ ¡Se han guardado {len(urls_extraidas)} enlaces en '{config.ARCHIVO_ENLACES}'!"
                 )
                 return
 

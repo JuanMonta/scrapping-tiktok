@@ -17,13 +17,13 @@ import os
 from playwright.sync_api import sync_playwright
 import json
 import time
+import config
 
 # Configuración de rutas
-USER_DATA_DIR = os.path.join(os.getcwd(), "session_tiktok")
-CAPTURAS_DIR = os.path.join(os.getcwd(), "capturas")
+# Aseguramos la creación de carpetas utilizando las rutas centralizadas
+os.makedirs(config.DIR_CAPTURAS, exist_ok=True)
+os.makedirs(config.DIR_SESSION, exist_ok=True)
 
-# Nos aseguramos de que la carpeta de capturas exista antes de empezar
-os.makedirs(CAPTURAS_DIR, exist_ok=True)
 
 # CONJUNTO GLOBAL PARA EVITAR DUPLICADOS EN LA SESIÓN ACTUAL
 VIDEOS_CAPTURA_MEMORIA = set()
@@ -75,7 +75,9 @@ def analizar_trafico_red(response):
                             nombre_archivo = (
                                 f"api_capturada_{int(time.time() * 1000)}.json"
                             )
-                            ruta_completa = os.path.join(CAPTURAS_DIR, nombre_archivo)
+                            ruta_completa = os.path.join(
+                                config.DIR_CAPTURAS, nombre_archivo
+                            )
 
                             with open(ruta_completa, "w", encoding="utf-8") as f:
                                 json.dump(datos, f, indent=4, ensure_ascii=False)
@@ -98,10 +100,12 @@ def iniciar_recoleccion_persistente():
 
     with sync_playwright() as p:
         try:
-            print(f"Cargando Microsoft Edge con datos guardados en: {USER_DATA_DIR}")
+            print(
+                f"Cargando Microsoft Edge con datos guardados en: {config.DIR_SESSION}"
+            )
 
             contexto = p.chromium.launch_persistent_context(
-                user_data_dir=USER_DATA_DIR,
+                user_data_dir=config.DIR_SESSION,
                 headless=False,
                 channel="msedge",
                 args=[
@@ -127,51 +131,57 @@ def iniciar_recoleccion_persistente():
             # -----------------------------------------------------------------
             # 🛑 EL ESCUDO TÉRMICO: Bloquear imágenes y videos para no usar CPU
             # -----------------------------------------------------------------
-            """ def bloquear_multimedia(route):
-                # Ignoramos todo lo que sea un video, audio o imagen
-                if route.request.resource_type in ["media", "image"]:
-                    route.abort()
-                else:
-                    route.continue_()
 
-            # Activamos el escudo en la página actual
-            pagina.route("**/*", bloquear_multimedia) """
+            if config.BLOCK_MULTIMEDIA:
+
+                def bloquear_multimedia(route):
+                    # Ignoramos todo lo que sea un video, audio o imagen
+                    if route.request.resource_type in ["media", "image"]:
+                        route.abort()
+                    else:
+                        route.continue_()
+
+                # Activamos el escudo en la página actual
+                pagina.route("**/*", bloquear_multimedia)
             # ===================================================================
 
-            url_objetivo = "https://www.tiktok.com/tag/hardwarepc"
+            url_objetivo = config.URL_OBJETIVO_TAG
             print(f"Navegando a: {url_objetivo}...")
             pagina.goto(url_objetivo, timeout=60000)
 
             print("\n" + "=" * 60)
             print(" ¡RADAR DE RED ACTIVO EN TIEMPO REAL!")
             print(
-                " Los archivos ahora se guardan ordenadamente en la carpeta 'capturas'."
+                f" Los archivos ahora se guardan ordenadamente en la carpeta '{config.DIR_CAPTURAS}'."
             )
             print(" Presiona CTRL + C aquí en la terminal para detener el proceso.")
             print("=" * 60 + "\n")
 
-            # Mantener para usar scroll manual en la ventana de edge
-            """ while True:
-                pagina.wait_for_timeout(500) """
+            if config.SCROLL_MODE == config.ScrollMode.MANUAL:
+                # Mantener para usar scroll manual en la ventana de edge
+                while True:
+                    pagina.wait_for_timeout(500)
 
-            # --- LOOP DE SCROLL AUTOMÁTICO EN LISTAS ---
-            print("[AUTO] Iniciando scroll automático en segundo plano...")
-            while True:
-                # Desplaza la página 800 píxeles hacia abajo sin usar tu mouse real
-                pagina.evaluate("window.scrollBy(0, 800);")
+            elif config.SCROLL_MODE == config.ScrollMode.AUTO_VIDEO_LIST:
+                # --- LOOP DE SCROLL AUTOMÁTICO EN LISTAS ---
+                print("[AUTO] Iniciando scroll automático en segundo plano...")
+                while True:
+                    # Desplaza la página 800 píxeles hacia abajo sin usar tu mouse real
+                    pagina.evaluate("window.scrollBy(0, 800);")
 
-                # Esperamos 5 segundos para dar tiempo a que carguen los nuevos videos y la API responda
-                pagina.wait_for_timeout(5000)
+                    # Esperamos 5 segundos para dar tiempo a que carguen los nuevos videos y la API responda
+                    pagina.wait_for_timeout(5000)
 
-            # --- LOOP DE SCROLL AUTOMÁTICO PARA VIDEOS INDIVIDUALES ---
-            print("[AUTO] Iniciando salto de videos de uno en uno...")
-            while True:
-                # Simula presionar la tecla "Flecha Abajo" directamente en el navegador
-                pagina.keyboard.press("ArrowDown")
+            elif config.SCROLL_MODE == config.ScrollMode.AUTO_VIDEO_INDIVIDUAL:
+                # --- LOOP DE SCROLL AUTOMÁTICO PARA VIDEOS INDIVIDUALES ---
+                print("[AUTO] Iniciando salto de videos de uno en uno...")
+                while True:
+                    # Simula presionar la tecla "Flecha Abajo" directamente en el navegador
+                    pagina.keyboard.press("ArrowDown")
 
-                # Le damos 5 segundos a cada video para simular comportamiento humano
-                # y permitir que la API cargue el siguiente lote en la red
-                pagina.wait_for_timeout(5000)
+                    # Le damos 5 segundos a cada video para simular comportamiento humano
+                    # y permitir que la API cargue el siguiente lote en la red
+                    pagina.wait_for_timeout(5000)
 
         except KeyboardInterrupt:
             print("\nDeteniendo el radar de forma segura por el usuario...")

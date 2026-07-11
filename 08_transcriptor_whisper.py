@@ -14,18 +14,15 @@ DESCRIPCIÓN:
 import os
 import json
 import whisper
+import config
 
 # ⚠️ CONFIGURACIÓN DE TU RUTA DE FFMPEG
 # Whisper necesita la CARPETA contenedora, no el archivo .exe directo.
-CARPETA_FFMPEG = r"D:\JellyFinServer\JellyFinTools"
-
 # Inyectamos dinámicamente la carpeta en el PATH del sistema para este script
-if os.path.exists(CARPETA_FFMPEG):
-    os.environ["PATH"] += os.path.pathsep + CARPETA_FFMPEG
+if os.path.exists(config.CARPETA_FFMPEG):
+    os.environ["PATH"] += os.path.pathsep + config.CARPETA_FFMPEG
 else:
-    print(f"[ALERTA] No se encontró la carpeta de FFmpeg en: {CARPETA_FFMPEG}")
-
-DIRECTORIO_RAIZ = "videos_tiktok_scrap"
+    print(f"[ALERTA] No se encontró la carpeta de FFmpeg en: {config.CARPETA_FFMPEG}")
 
 
 def iniciar_transcripcion_pipeline():
@@ -35,15 +32,15 @@ def iniciar_transcripcion_pipeline():
     print("✅ Modelo cargado correctamente.\n")
 
     # 2. Escaneo recursivo de la estructura de carpetas
-    if not os.path.exists(DIRECTORIO_RAIZ):
-        print(f"[ERROR] No existe la carpeta raíz '{DIRECTORIO_RAIZ}'.")
+    if not os.path.exists(config.DIR_VIDEOS_SCRAP):
+        print(f"[ERROR] No existe la carpeta '{config.DIR_VIDEOS_SCRAP}'.")
         return
 
     encontrados = 0
     procesados = 0
 
     # Recorremos todas las subcarpetas buscando archivos de audio
-    for root, dirs, files in os.walk(DIRECTORIO_RAIZ):
+    for root, dirs, files in os.walk(config.DIR_VIDEOS_SCRAP):
         if "audio.mp3" in files:
             encontrados += 1
             ruta_audio = os.path.join(root, "audio.mp3")
