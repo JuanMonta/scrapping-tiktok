@@ -5,7 +5,7 @@ ARCHIVO: 07_procesador_videos.py
 ORDEN DE EJECUCIÓN: Tercero (Flujo de Producción)
 
 DESCRIPCIÓN:
-    Lee el archivo 'enlaces_videos.txt' y procesa cada URL de TikTok usando yt-dlp.
+    Lee el archivo 'registros/enlaces_videos.txt' y procesa cada URL de TikTok usando yt-dlp.
     Para cada video, extrae la TOTALIDAD de métricas disponibles, descarga el audio
     en .mp3 mediante FFmpeg, y procesa mediante expresiones regulares (Regex)
     los hashtags para aislarlos limpiamente en su propia propiedad del JSON.
@@ -27,12 +27,13 @@ if os.path.exists(CARPETA_FFMPEG):
 else:
     print(f"[ALERTA] No se encontró la carpeta de FFmpeg en: {CARPETA_FFMPEG}")
 
+REGISTROS_DIR = os.path.join(os.getcwd(), "registros")
+
 # Configuración de rutas principales
-ARCHIVO_ENLACES = "enlaces_videos.txt"
+ARCHIVO_ENLACES = os.path.join(REGISTROS_DIR, "enlaces_videos.txt")
 DIRECTORIO_RAIZ = "videos_tiktok_scrap"
 
-# 🆕 NUEVAS RUTAS PARA EL ARCHIVO MAESTRO
-REGISTROS_DIR = os.path.join(os.getcwd(), "registros")
+# RUTAS PARA EL ARCHIVO MAESTRO
 ARCHIVO_MAESTRO = os.path.join(REGISTROS_DIR, "registro_maestro_videos.json")
 DIAS_PARA_ACTUALIZAR = 7
 
