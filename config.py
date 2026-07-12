@@ -20,6 +20,10 @@ load_dotenv()
 # =============================================================================
 DIRECTORIO_RAIZ_PROYECTO = os.getcwd()
 
+# Ruta de OBSCURA
+OBSCURA_PORT = 9222
+DIR_OBSCURA = f"http://localhost:{OBSCURA_PORT}"
+
 # Rutas de herramientas externas
 CARPETA_FFMPEG = r"D:\JellyFinServer\JellyFinTools"
 
@@ -27,12 +31,9 @@ CARPETA_FFMPEG = r"D:\JellyFinServer\JellyFinTools"
 DIR_SESSION = os.path.join(DIRECTORIO_RAIZ_PROYECTO, "session_tiktok")
 DIR_CAPTURAS = os.path.join(DIRECTORIO_RAIZ_PROYECTO, "capturas")
 DIR_DIAGNOSTICO = os.path.join(DIRECTORIO_RAIZ_PROYECTO, "diagnostico")
-DIR_REGISTROS = os.path.join(DIRECTORIO_RAIZ_PROYECTO, "registros")
 DIR_VIDEOS_SCRAP = os.path.join(DIRECTORIO_RAIZ_PROYECTO, "videos_tiktok_scrap")
 
 # Archivos de base de datos e índices
-ARCHIVO_ENLACES = os.path.join(DIR_REGISTROS, "enlaces_videos.txt")
-ARCHIVO_MAESTRO = os.path.join(DIR_REGISTROS, "registro_maestro_videos.json")
 ARCHIVO_HTML_DIAG = os.path.join(DIR_DIAGNOSTICO, "contenido_tiktok.html")
 ARCHIVO_JSON_DIAG = os.path.join(DIR_DIAGNOSTICO, "datos_rehidratados.json")
 
@@ -150,4 +151,5 @@ BD_CONFIG = {
 }
 
 # Ruta alternativa para cuando se decida usar SQLite en el futuro
-RUTA_SQLITE_DB = os.path.join(DIR_REGISTROS, "tiktok_maestro.db")
+RUTA_RAIZ_BD = "data_base"
+RUTA_SQLITE_DB = os.path.join(RUTA_RAIZ_BD, "tiktok_maestro.db")
