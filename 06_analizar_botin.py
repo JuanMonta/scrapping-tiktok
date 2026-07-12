@@ -6,26 +6,34 @@ ORDEN DE EJECUCIÓN: Segundo (Flujo de Producción)
 
 DESCRIPCIÓN:
     Analiza la carpeta 'capturas/' buscando TODOS los archivos JSON interceptados.
-    Extrae y acumula de forma limpia las URLs definitivas de TikTok, elimina
-    duplicados entre diferentes lotes y las guarda en 'registros/enlaces_videos.txt'.
+    Extrae y acumula de forma limpia las URLs definitivas de TikTok e inyecta
+    los nuevos enlaces directamente en la tabla temporal 'cola_enlaces' de MariaDB.
 =============================================================================
 """
 
 import os
 import json
+import pymysql
 import config
 
-# Configuración de rutas
-# Aseguramos la creación de carpetas utilizando las rutas centralizadas
 os.makedirs(config.DIR_CAPTURAS, exist_ok=True)
-os.makedirs(config.DIR_REGISTROS, exist_ok=True)
+
+
+def obtener_conexion_bd():
+    return pymysql.connect(
+        host=config.BD_CONFIG["host"],
+        port=config.BD_CONFIG["port"],
+        user=config.BD_CONFIG["user"],
+        password=config.BD_CONFIG["password"],
+        database=config.BD_CONFIG["database"],
+        charset=config.BD_CONFIG["charset"],
+        autocommit=True,
+    )
 
 
 def extraer_urls_de_datos(datos):
-    """Analiza el JSON e intenta construir las URLs reales de los videos"""
     urls = []
 
-    # Buscador recursivo para localizar la lista de videos (itemList o aweme_list)
     def encontrar_items(obj):
         if isinstance(obj, dict):
             for k, v in obj.items():
@@ -42,15 +50,12 @@ def extraer_urls_de_datos(datos):
         return None
 
     items = encontrar_items(datos)
-
     if not items:
         return urls
 
     for item in items:
         try:
             video_id = item.get("id") or item.get("aweme_id")
-
-            # Intentamos obtener el nickname del autor para crear la URL perfecta
             author_info = item.get("author", {})
             usuario = None
             if isinstance(author_info, dict):
@@ -60,11 +65,9 @@ def extraer_urls_de_datos(datos):
                 if usuario:
                     urls.append(f"https://www.tiktok.com/@{usuario}/video/{video_id}")
                 else:
-                    # Alternativa si no encontramos el usuario (TikTok redirecciona automáticamente con solo el ID)
                     urls.append(f"https://www.tiktok.com/video/{video_id}")
         except Exception:
             continue
-
     return urls
 
 
@@ -80,16 +83,13 @@ def buscar_videos_en_capturas():
         for f in os.listdir(config.DIR_CAPTURAS)
         if f.startswith("api_capturada_") and f.endswith(".json")
     ]
-
     if not archivos:
         print("No se encontraron archivos de captura en la carpeta 'capturas'.")
         return
 
     print(
-        f"Detectados {len(archivos)} archivos en '{config.DIR_CAPTURAS}'. Procesando botín masivo..."
+        f"Detectados {len(archivos)} archivos en '{config.DIR_CAPTURAS}'. Procesando botín..."
     )
-
-    # 🆕 CONJUNTO PARA ACUMULAR TODOS LOS ENLACES DE TODOS LOS ARCHIVOS
     todas_las_urls = set()
     archivos_con_datos = 0
 
@@ -98,41 +98,47 @@ def buscar_videos_en_capturas():
             ruta_completa = os.path.join(config.DIR_CAPTURAS, archivo)
             with open(ruta_completa, "r", encoding="utf-8") as f:
                 datos = json.load(f)
-
             urls_extraidas = extraer_urls_de_datos(datos)
-
             if urls_extraidas:
                 archivos_con_datos += 1
-                # 🆕 Acumulamos en el set (elimina duplicados automáticamente)
                 todas_las_urls.update(urls_extraidas)
-                print(
-                    f"  -> +{len(urls_extraidas)} URLs leídas de '{archivo}' (Total acumulado único: {len(todas_las_urls)})"
-                )
-
         except Exception as e:
             print(f"  ⚠️ Error leyendo el archivo {archivo}: {e}")
             continue
 
-    # 🆕 GUARDADO FINAL DESPUÉS DE RECORRER TODOS LOS ARCHIVOS
     if todas_las_urls:
+        print(f"\n🌟 Total de videos únicos interceptados: {len(todas_las_urls)}")
+        print("🔌 Conectando a MariaDB para inyectar en `cola_enlaces`...")
+
+        conexion = obtener_conexion_bd()
+        cursor = conexion.cursor()
+
+        insertados_nuevos = 0
+        for url in sorted(todas_las_urls):
+            # INSERT IGNORE evita errores si el enlace ya existía en la cola
+            filas_afectadas = cursor.execute(
+                """
+                INSERT IGNORE INTO cola_enlaces (url, fecha_agregado) 
+                VALUES (%s, NOW());
+            """,
+                (url,),
+            )
+            insertados_nuevos += filas_afectadas
+
+        cursor.close()
+        conexion.close()
+
         print("\n" + "=" * 60)
+        print(f"🎯 [RESUMEN DE INGESTA A BASE DE DATOS]")
+        print(f"  -> Archivos JSON procesados: {archivos_con_datos}")
+        print(f"  -> Enlaces nuevos agregados a la cola: {insertados_nuevos}")
         print(
-            f"🎯 [RESUMEN DEL BOTÍN] Se extrajeron datos de {archivos_con_datos} archivos JSON."
+            f"  -> Enlaces que ya existían en cola: {len(todas_las_urls) - insertados_nuevos}"
         )
-        print(f"🌟 Total de videos únicos listos para procesar: {len(todas_las_urls)}")
-        print("=" * 60)
-
-        # Guardamos la lista consolidada
-        with open(config.ARCHIVO_ENLACES, "w", encoding="utf-8") as f_salida:
-            for url in sorted(todas_las_urls):
-                f_salida.write(f"{url}\n")
-
-        print(
-            f"✅ ¡Archivo maestro de enlaces guardado exitosamente en:\n   {config.ARCHIVO_ENLACES}!"
-        )
+        print("=" * 60 + "\n")
     else:
         print(
-            "\n❌ Ninguno de los archivos JSON en 'capturas/' contenía una lista de videos procesable."
+            "\n❌ Ninguno de los archivos JSON en 'capturas/' contenía videos procesables."
         )
 
 

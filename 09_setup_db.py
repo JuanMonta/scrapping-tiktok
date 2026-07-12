@@ -4,8 +4,9 @@ PROYECTO: ScrappingTiktok
 ARCHIVO: 09_setup_bd.py
 DESCRIPCIÓN:
     Script de inicialización de la base de datos MariaDB.
-    Crea la base de datos, establece el juego de caracteres utf8mb4 (para emojis)
-    y construye el esquema relacional normalizado para el BI Conversacional.
+    Crea la base de datos, establece el juego de caracteres utf8mb4 (para emojis),
+    construye la tabla de cola temporal ('cola_enlaces') y el esquema relacional
+    normalizado con seguimiento de videos activos o caídos/baneados.
 =============================================================================
 """
 
@@ -18,7 +19,6 @@ def inicializar_base_de_datos():
         f"🔌 Conectando al servidor {config.MOTOR_BD.upper()} en {config.BD_CONFIG['host']}..."
     )
 
-    # 1. Conexión inicial sin seleccionar base de datos para poder crearla si no existe
     try:
         conexion = pymysql.connect(
             host=config.BD_CONFIG["host"],
@@ -29,20 +29,30 @@ def inicializar_base_de_datos():
         )
         cursor = conexion.cursor()
 
-        # Crear Base de Datos con soporte completo Unicode (emojis y lenguajes asiáticos)
         nombre_bd = config.BD_CONFIG["database"]
         cursor.execute(
             f"CREATE DATABASE IF NOT EXISTS `{nombre_bd}` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
         )
         print(f"✅ Base de datos `{nombre_bd}` verificada/creada exitosamente.")
 
-        # Seleccionar la base de datos
         cursor.execute(f"USE `{nombre_bd}`;")
 
         # ---------------------------------------------------------------------
-        # TABLA 1: VIDEOS (Información estática y contenido transcribible)
+        # TABLA DE COLA: ENLACES PENDIENTES (Sustituye a enlaces_videos.txt)
         # ---------------------------------------------------------------------
-        print("🛠️ Creando tabla `videos`...")
+        print("🛠️ Creando tabla temporal de trabajo `cola_enlaces`...")
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS `cola_enlaces` (
+                `url` VARCHAR(255) NOT NULL,
+                `fecha_agregado` DATETIME NOT NULL,
+                PRIMARY KEY (`url`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        """)
+
+        # ---------------------------------------------------------------------
+        # TABLA 1: VIDEOS (Con columna de ESTADO para detectar baneos/caídas)
+        # ---------------------------------------------------------------------
+        print("🛠️ Creando tabla principal `videos`...")
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS `videos` (
                 `id_video` VARCHAR(50) NOT NULL,
@@ -54,13 +64,15 @@ def inicializar_base_de_datos():
                 `musica_artista` VARCHAR(255) DEFAULT 'Desconocido',
                 `fecha_publicacion_original` VARCHAR(50),
                 `fecha_primer_scraping` DATETIME NOT NULL,
+                `estado` VARCHAR(30) NOT NULL DEFAULT 'ACTIVO',
                 `transcripcion_whisper` LONGTEXT,
-                PRIMARY KEY (`id_video`)
+                PRIMARY KEY (`id_video`),
+                KEY `idx_estado` (`estado`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         """)
 
         # ---------------------------------------------------------------------
-        # TABLA 2: HISTORIAL DE MÉTRICAS (Seguimiento longitudinal)
+        # TABLA 2: HISTORIAL DE MÉTRICAS
         # ---------------------------------------------------------------------
         print("🛠️ Creando tabla `historial_metricas`...")
         cursor.execute("""
@@ -81,7 +93,7 @@ def inicializar_base_de_datos():
         """)
 
         # ---------------------------------------------------------------------
-        # TABLA 3: COMENTARIOS (Solo texto, likes, fecha e IA - Sin usuarios)
+        # TABLA 3: COMENTARIOS
         # ---------------------------------------------------------------------
         print("🛠️ Creando tabla `comentarios`...")
         cursor.execute("""
@@ -100,7 +112,7 @@ def inicializar_base_de_datos():
         """)
 
         print(
-            "\n🎉 ¡Esquema relacional MariaDB implementado con éxito! Listo para ingesta masiva."
+            "\n🎉 ¡Esquema MariaDB actualizado! Listo para procesar con cola de enlaces y detección de caídas."
         )
 
     except pymysql.MySQLError as e:

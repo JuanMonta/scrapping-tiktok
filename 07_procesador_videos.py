@@ -5,9 +5,9 @@ ARCHIVO: 07_procesador_videos.py
 ORDEN DE EJECUCIÓN: Tercero (Flujo de Producción)
 
 DESCRIPCIÓN:
-    Lee 'enlaces_videos.txt', procesa cada URL con yt-dlp e inyecta toda la metadata,
-    métricas longitudinales y los TOP 30 COMENTARIOS directamente en MariaDB.
-    Guarda únicamente el archivo 'audio.mp3' en disco en una carpeta con el ID del vídeo.
+    Lee URLs pendientes de 'cola_enlaces' y candidatos a actualización de 'videos'.
+    Procesa con yt-dlp, gestiona videos caídos o baneados (cambiando su estado)
+    y elimina los enlaces de la cola de trabajo apenas son procesados.
 =============================================================================
 """
 
@@ -20,7 +20,6 @@ import yt_dlp
 import pymysql
 import config
 
-os.makedirs(config.DIR_REGISTROS, exist_ok=True)
 os.makedirs(config.DIR_VIDEOS_SCRAP, exist_ok=True)
 
 if os.path.exists(config.CARPETA_FFMPEG):
@@ -47,90 +46,90 @@ def extraer_id_de_url(url):
 
 
 def procesar_videos():
-    if not os.path.exists(config.ARCHIVO_ENLACES):
-        print(
-            f"[ERROR] No se encontró '{config.ARCHIVO_ENLACES}'. Ejecuta '02_analizar_botin.py' primero."
-        )
-        return
-
-    with open(config.ARCHIVO_ENLACES, "r", encoding="utf-8") as f:
-        enlaces = [linea.strip() for linea in f if linea.strip()]
-
-    if not enlaces:
-        return
-
-    print(f"🔌 Conectando a MariaDB para procesar {len(enlaces)} enlaces...")
+    print("🔌 Conectando a MariaDB para buscar trabajo pendiente...")
     conexion = obtener_conexion_bd()
     cursor = conexion.cursor()
+
+    # 1. Obtener URLs nuevas esperando en la cola
+    cursor.execute("SELECT url FROM cola_enlaces;")
+    urls_cola = [fila[0] for fila in cursor.fetchall()]
+
+    # 2. Obtener videos antiguos ACTIVOS que necesitan actualización de métricas (>= 7 días)
+    cursor.execute(
+        """
+        SELECT v.url_origen 
+        FROM videos v
+        LEFT JOIN historial_metricas h ON v.id_video = h.id_video
+        WHERE v.estado = 'ACTIVO'
+        GROUP BY v.id_video, v.url_origen, v.fecha_primer_scraping
+        HAVING DATEDIFF(CURDATE(), DATE(COALESCE(MAX(h.fecha_revision), v.fecha_primer_scraping))) >= %s;
+    """,
+        (config.DIAS_PARA_ACTUALIZAR_METRICAS,),
+    )
+    urls_actualizar = [fila[0] for fila in cursor.fetchall()]
+
+    # Unificar lista de trabajo
+    enlaces_totales = list(set(urls_cola + urls_actualizar))
+
+    if not enlaces_totales:
+        print(
+            "☕ No hay videos nuevos en cola ni videos activos pendientes de actualización hoy."
+        )
+        cursor.close()
+        conexion.close()
+        return
+
+    print(
+        f"🎯 Trabajo programado: {len(urls_cola)} nuevos en cola | {len(urls_actualizar)} para actualizar.\n"
+    )
 
     contador_peticiones_reales = 0
     lote_aleatorio_objetivo = random.randint(
         config.LOTE_TAMANO_MIN, config.LOTE_TAMANO_MAX
     )
 
-    for index, url in enumerate(enlaces):
+    for index, url in enumerate(enlaces_totales):
         video_id = extraer_id_de_url(url)
         if not video_id:
+            # Si la URL es inválida, la borramos de la cola por limpieza
+            cursor.execute("DELETE FROM cola_enlaces WHERE url = %s;", (url,))
             continue
 
         ahora = datetime.now()
         fecha_hoy_str = ahora.strftime("%Y-%m-%d")
-        timestamp_actual = str(int(time.time()))
 
-        # 1. CONSULTA SQL: ¿Existe el vídeo en MariaDB y cuándo fue revisado por última vez?
+        # Verificar si ya existe en la tabla principal `videos`
         cursor.execute(
-            """
-            SELECT DATE(v.fecha_primer_scraping), MAX(h.fecha_revision)
-            FROM videos v
-            LEFT JOIN historial_metricas h ON v.id_video = h.id_video
-            WHERE v.id_video = %s
-            GROUP BY v.id_video;
-        """,
+            "SELECT DATE(fecha_primer_scraping) FROM videos WHERE id_video = %s;",
             (video_id,),
         )
         fila_bd = cursor.fetchone()
 
-        es_nuevo = True
-        hacer_actualizacion = False
+        es_nuevo = fila_bd is None
+        hacer_actualizacion = not es_nuevo
 
-        if fila_bd:
-            es_nuevo = False
-            fecha_primer_scrape = fila_bd[0]
-            fecha_ultima_rev = fila_bd[1] or fecha_primer_scrape
-
-            dias_pasados = (ahora.date() - fecha_ultima_rev).days
-
-            if dias_pasados >= config.DIAS_PARA_ACTUALIZAR_METRICAS:
-                hacer_actualizacion = True
-                print(
-                    f"\n[{index + 1}/{len(enlaces)}] 🔄 ACTUALIZANDO MÉTRICAS en BD: {url} (Pasaron {dias_pasados} días)"
-                )
-            else:
-                faltan = config.DIAS_PARA_ACTUALIZAR_METRICAS - dias_pasados
-                print(
-                    f"\n[{index + 1}/{len(enlaces)}] ⏭️ [SALTADO] {video_id} - Faltan {faltan} días para actualizar."
-                )
-                continue
+        if es_nuevo:
+            print(f"[{index + 1}/{len(enlaces_totales)}] 📥 NUEVO DE COLA: {url}")
         else:
-            print(f"\n[{index + 1}/{len(enlaces)}] 📥 NUEVO VIDEO DETECTADO: {url}")
+            dias_pasados = (ahora.date() - fila_bd[0]).days
+            print(
+                f"[{index + 1}/{len(enlaces_totales)}] 🔄 ACTUALIZANDO (Día {dias_pasados}): {url}"
+            )
 
-        # 2. CONFIGURACIÓN DE RUTAS SIN JSON: Nombrando la carpeta con el ID del vídeo
         carpeta_fecha = ahora.strftime("%Y-%m-%d")
         ruta_directorio = os.path.join(config.DIR_VIDEOS_SCRAP, carpeta_fecha, video_id)
         os.makedirs(ruta_directorio, exist_ok=True)
 
-        # 3. CONFIGURACIÓN DINÁMICA DE YT-DLP (Con extracción de comentarios incluida)
         opciones_ydl = {
             "quiet": True,
             "no_warnings": True,
             "extract_flat": False,
             "ignoreerrors": True,
-            "retries": 3,
-            "fragment_retries": 3,
+            "retries": 2,
+            "fragment_retries": 2,
             "ffmpeg_location": config.CARPETA_FFMPEG,
-            # 🆕 EXTRACCIÓN DE TOP COMENTARIOS ACTIVADA:
-            "getcomments": es_nuevo,  # Solo extraemos comentarios la primera vez
-            "max_comments": [30, 5, 0, 0],  # Top 30 comentarios, 5 respuestas
+            "getcomments": es_nuevo,
+            "max_comments": [30, 5, 0, 0],
         }
 
         if es_nuevo:
@@ -150,9 +149,34 @@ def procesar_videos():
             with yt_dlp.YoutubeDL(opciones_ydl) as ydl:
                 info_video = ydl.extract_info(url, download=es_nuevo)
 
+                # =================================================================
+                # 🛑 MANEJO DE VIDEOS CAÍDOS, BORRADOS O BANEADOS POR TIKTOK
+                # =================================================================
                 if not info_video:
-                    print("  --> ⚠️ [OMITIDO] El vídeo ya no está disponible.")
+                    print(
+                        "  --> ⚠️ [ALERTA] El video ya no está disponible, fue borrado o privado."
+                    )
+                    if es_nuevo:
+                        # Registramos el fantasma en MariaDB para saber que se detectó pero cayó
+                        cursor.execute(
+                            """
+                            INSERT IGNORE INTO videos (id_video, url_origen, titulo, estado, fecha_primer_scraping)
+                            VALUES (%s, %s, '[ELIMINADO / PRIVADO]', 'CAIDO_O_PRIVADO', %s);
+                        """,
+                            (video_id, url, ahora.strftime("%Y-%m-%d %H:%M:%S")),
+                        )
+                    else:
+                        # Si era antiguo, cambiamos su estado para NO volver a revisarlo jamás
+                        cursor.execute(
+                            "UPDATE videos SET estado = 'CAIDO_O_PRIVADO' WHERE id_video = %s;",
+                            (video_id,),
+                        )
+                        print("  --> 🔒 Estado actualizado a 'CAIDO_O_PRIVADO' en BD.")
+
+                    # Borramos de la cola transaccionalmente y pasamos al siguiente
+                    cursor.execute("DELETE FROM cola_enlaces WHERE url = %s;", (url,))
                     continue
+                # =================================================================
 
                 vistas = info_video.get("view_count", 0) or 0
                 likes = info_video.get("like_count", 0) or 0
@@ -164,13 +188,12 @@ def procesar_videos():
                 )
 
                 if es_nuevo:
-                    # A) INSERTAR EN TABLA PRINCIPAL `videos`
                     cursor.execute(
                         """
                         INSERT IGNORE INTO videos (
                             id_video, url_origen, titulo, descripcion, duracion_segundos,
-                            musica_cancion, musica_artista, fecha_publicacion_original, fecha_primer_scraping
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            musica_cancion, musica_artista, fecha_publicacion_original, fecha_primer_scraping, estado
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'ACTIVO')
                     """,
                         (
                             video_id,
@@ -185,7 +208,6 @@ def procesar_videos():
                         ),
                     )
 
-                    # B) INSERTAR PRIMER HISTORIAL DE MÉTRICAS (Día 0)
                     cursor.execute(
                         """
                         INSERT INTO historial_metricas (id_video, fecha_revision, dias_de_antiguedad, vistas, likes, comentarios, compartidos)
@@ -201,7 +223,6 @@ def procesar_videos():
                         ),
                     )
 
-                    # C) PROCESAR E INSERTAR LOS TOP 30 COMENTARIOS
                     comentarios_raw = info_video.get("comments", [])
                     if comentarios_raw:
                         print(
@@ -217,7 +238,6 @@ def procesar_videos():
                             fecha_comm = str(
                                 comm.get("timestamp", "") or comm.get("time_text", "")
                             )
-
                             if texto_comm:
                                 cursor.execute(
                                     """
@@ -233,12 +253,9 @@ def procesar_videos():
                                     ),
                                 )
 
-                    print(
-                        "  --> ✅ ¡Vídeo, métricas iniciales, comentarios y MP3 guardados en BD y Disco!"
-                    )
+                    print("  --> ✅ ¡Video insertado en MariaDB con éxito!")
 
                 elif hacer_actualizacion:
-                    # D) ACTUALIZACIÓN LONGITUDINAL: Calcular días desde el primer scrape e insertar historial
                     dias_total = (ahora.date() - fila_bd[0]).days
                     cursor.execute(
                         """
@@ -255,16 +272,18 @@ def procesar_videos():
                             compartidos,
                         ),
                     )
-
                     print(
-                        f"  --> ✅ ¡Historial de métricas actualizado para el Día {dias_total} en MariaDB!"
+                        f"  --> ✅ ¡Historial actualizado (Día {dias_total}) en MariaDB!"
                     )
 
-        except Exception as e:
-            print(f"  --> ❌ Error al procesar en BD: {e}")
+                # 4. LIMPIEZA TRANSACCIONAL: Borramos el enlace de la cola apenas se procesó bien
+                cursor.execute("DELETE FROM cola_enlaces WHERE url = %s;", (url,))
 
-        # RATE LIMITING ANTIBOT
-        if index < len(enlaces) - 1 and (es_nuevo or hacer_actualizacion):
+        except Exception as e:
+            print(f"  --> ❌ Error al procesar: {e}")
+
+        # RATE LIMITING
+        if index < len(enlaces_totales) - 1:
             contador_peticiones_reales += 1
             if contador_peticiones_reales >= lote_aleatorio_objetivo:
                 tiempo_descanso = round(
@@ -288,7 +307,7 @@ def procesar_videos():
 
     cursor.close()
     conexion.close()
-    print("\n🎉 ¡Procesamiento completo y base de datos relacional sincronizada!")
+    print("\n🎉 ¡Procesamiento finalizado! La cola de enlaces ha sido limpiada.")
 
 
 if __name__ == "__main__":
