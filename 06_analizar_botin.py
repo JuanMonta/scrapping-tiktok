@@ -5,10 +5,9 @@ ARCHIVO: 02_analizar_botin.py
 ORDEN DE EJECUCIÓN: Segundo (Flujo de Producción)
 
 DESCRIPCIÓN:
-    Analiza la carpeta 'capturas/' buscando los archivos JSON interceptados.
-    Detecta automáticamente qué archivo contiene la lista de videos ('itemList')
-    y extrae de forma limpia las URLs definitivas de TikTok (https://tiktok.com/@usuario/video/id),
-    guardándolas en un archivo de texto plano 'registros/enlaces_videos.txt' listo para su uso.
+    Analiza la carpeta 'capturas/' buscando TODOS los archivos JSON interceptados.
+    Extrae y acumula de forma limpia las URLs definitivas de TikTok, elimina
+    duplicados entre diferentes lotes y las guarda en 'registros/enlaces_videos.txt'.
 =============================================================================
 """
 
@@ -86,7 +85,13 @@ def buscar_videos_en_capturas():
         print("No se encontraron archivos de captura en la carpeta 'capturas'.")
         return
 
-    print(f"Detectados {len(archivos)} archivos en 'capturas/'. Analizando...")
+    print(
+        f"Detectados {len(archivos)} archivos en '{config.DIR_CAPTURAS}'. Procesando botín masivo..."
+    )
+
+    # 🆕 CONJUNTO PARA ACUMULAR TODOS LOS ENLACES DE TODOS LOS ARCHIVOS
+    todas_las_urls = set()
+    archivos_con_datos = 0
 
     for archivo in archivos:
         try:
@@ -97,26 +102,38 @@ def buscar_videos_en_capturas():
             urls_extraidas = extraer_urls_de_datos(datos)
 
             if urls_extraidas:
+                archivos_con_datos += 1
+                # 🆕 Acumulamos en el set (elimina duplicados automáticamente)
+                todas_las_urls.update(urls_extraidas)
                 print(
-                    f"\n[¡TESORO ENCONTRADO!] El archivo 'capturas/{archivo}' contiene {len(urls_extraidas)} videos válidos."
+                    f"  -> +{len(urls_extraidas)} URLs leídas de '{archivo}' (Total acumulado único: {len(todas_las_urls)})"
                 )
-
-                # Guardamos los enlaces en un archivo txt
-                with open(config.ARCHIVO_ENLACES, "w", encoding="utf-8") as f_salida:
-                    for url in urls_extraidas:
-                        f_salida.write(f"{url}\n")
-
-                print(
-                    f"✅ ¡Se han guardado {len(urls_extraidas)} enlaces en '{config.ARCHIVO_ENLACES}'!"
-                )
-                return
 
         except Exception as e:
+            print(f"  ⚠️ Error leyendo el archivo {archivo}: {e}")
             continue
 
-    print(
-        "\nNinguno de los archivos JSON en 'capturas/' contiene una lista de videos procesable."
-    )
+    # 🆕 GUARDADO FINAL DESPUÉS DE RECORRER TODOS LOS ARCHIVOS
+    if todas_las_urls:
+        print("\n" + "=" * 60)
+        print(
+            f"🎯 [RESUMEN DEL BOTÍN] Se extrajeron datos de {archivos_con_datos} archivos JSON."
+        )
+        print(f"🌟 Total de videos únicos listos para procesar: {len(todas_las_urls)}")
+        print("=" * 60)
+
+        # Guardamos la lista consolidada
+        with open(config.ARCHIVO_ENLACES, "w", encoding="utf-8") as f_salida:
+            for url in sorted(todas_las_urls):
+                f_salida.write(f"{url}\n")
+
+        print(
+            f"✅ ¡Archivo maestro de enlaces guardado exitosamente en:\n   {config.ARCHIVO_ENLACES}!"
+        )
+    else:
+        print(
+            "\n❌ Ninguno de los archivos JSON en 'capturas/' contenía una lista de videos procesable."
+        )
 
 
 if __name__ == "__main__":
