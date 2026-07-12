@@ -14,6 +14,7 @@ DESCRIPCIÓN:
 
 import re
 from html.parser import HTMLParser
+import config
 
 
 class AnalizadorTikTok(HTMLParser):
@@ -56,9 +57,7 @@ class AnalizadorTikTok(HTMLParser):
 def ejecutar_diagnostico():
     print("Iniciando autopsia del HTML local...")
     try:
-        with open(
-            "diagnostico/contenido_tiktok.html", "r", encoding="utf-8"
-        ) as archivo:
+        with open(config.ARCHIVO_HTML_DIAG, "r", encoding="utf-8") as archivo:
             html = archivo.read()
 
         analizador = AnalizadorTikTok()

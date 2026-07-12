@@ -84,7 +84,7 @@ def analizar_trafico_red(response):
                                 json.dump(datos, f, indent=4, ensure_ascii=False)
 
                             print(
-                                f"🌟 [¡NUEVO LOTE!] Guardado en: capturas/{nombre_archivo} (Aporta {len(nuevos_ids)} videos nuevos)"
+                                f"🌟 [¡NUEVO LOTE!] Guardado en: {config.DIR_CAPTURAS}/{nombre_archivo} (Aporta {len(nuevos_ids)} videos nuevos)"
                             )
                         else:
                             # Si todos los IDs ya existían, el scroll repitió datos. Lo ignoramos en silencio.
@@ -119,7 +119,7 @@ def iniciar_recoleccion_persistente():
                 ignore_default_args=["--enable-automation", "--no-sandbox"],
                 viewport=None,
                 locale="es-ES",
-                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                user_agent=config.USER_AGENT_COMUN,
                 service_workers="block",
             )
 

@@ -46,7 +46,7 @@ def extraer_id_de_url(url):
 
 
 def procesar_videos():
-    print("🔌 Conectando a MariaDB para buscar trabajo pendiente...")
+    print(f"🔌 Conectando a {config.MOTOR_BD} para buscar trabajo pendiente...")
     conexion = obtener_conexion_bd()
     cursor = conexion.cursor()
 
@@ -157,7 +157,7 @@ def procesar_videos():
                         "  --> ⚠️ [ALERTA] El video ya no está disponible, fue borrado o privado."
                     )
                     if es_nuevo:
-                        # Registramos el fantasma en MariaDB para saber que se detectó pero cayó
+                        # Registramos el fantasma en {config.MOTOR_BD} para saber que se detectó pero cayó
                         cursor.execute(
                             """
                             INSERT IGNORE INTO videos (id_video, url_origen, titulo, estado, fecha_primer_scraping)
@@ -226,7 +226,7 @@ def procesar_videos():
                     comentarios_raw = info_video.get("comments", [])
                     if comentarios_raw:
                         print(
-                            f"  💬 Guardando {len(comentarios_raw[:30])} comentarios top en MariaDB..."
+                            f"  💬 Guardando {len(comentarios_raw[:30])} comentarios top en {config.MOTOR_BD}..."
                         )
                         for comm in comentarios_raw[:30]:
                             id_comm = str(
@@ -253,7 +253,7 @@ def procesar_videos():
                                     ),
                                 )
 
-                    print("  --> ✅ ¡Video insertado en MariaDB con éxito!")
+                    print(f"  --> ✅ ¡Video insertado en {config.MOTOR_BD} con éxito!")
 
                 elif hacer_actualizacion:
                     dias_total = (ahora.date() - fila_bd[0]).days
@@ -273,7 +273,7 @@ def procesar_videos():
                         ),
                     )
                     print(
-                        f"  --> ✅ ¡Historial actualizado (Día {dias_total}) en MariaDB!"
+                        f"  --> ✅ ¡Historial actualizado (Día {dias_total}) en {config.MOTOR_BD}!"
                     )
 
                 # 4. LIMPIEZA TRANSACCIONAL: Borramos el enlace de la cola apenas se procesó bien

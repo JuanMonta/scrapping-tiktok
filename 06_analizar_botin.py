@@ -74,7 +74,7 @@ def extraer_urls_de_datos(datos):
 def buscar_videos_en_capturas():
     if not os.path.exists(config.DIR_CAPTURAS):
         print(
-            f"La carpeta '{config.DIR_CAPTURAS}' no existe todavía. Ejecuta primero 'recolector_nativo.py'."
+            f"La carpeta '{config.DIR_CAPTURAS}' no existe todavía. Ejecuta primero '05_recolector_nativo.py'."
         )
         return
 
@@ -84,7 +84,9 @@ def buscar_videos_en_capturas():
         if f.startswith("api_capturada_") and f.endswith(".json")
     ]
     if not archivos:
-        print("No se encontraron archivos de captura en la carpeta 'capturas'.")
+        print(
+            f"No se encontraron archivos de captura en la carpeta '{config.DIR_CAPTURAS}'."
+        )
         return
 
     print(
@@ -138,7 +140,7 @@ def buscar_videos_en_capturas():
         print("=" * 60 + "\n")
     else:
         print(
-            "\n❌ Ninguno de los archivos JSON en 'capturas/' contenía videos procesables."
+            f"\n❌ Ninguno de los archivos JSON en '{config.DIR_CAPTURAS}/' contenía videos procesables."
         )
 
 

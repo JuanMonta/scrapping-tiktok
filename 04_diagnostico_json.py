@@ -13,12 +13,13 @@ DESCRIPCIÓN:
 """
 
 import json
+import config
 
 
 def analizar_detalles_contexto():
     print("Analizando datos del contexto capturado...")
     try:
-        with open("diagnostico/datos_rehidratados.json", "r", encoding="utf-8") as f:
+        with open(config.ARCHIVO_JSON_DIAG, "r", encoding="utf-8") as f:
             datos = json.load(f)
 
         # Accedemos de forma segura al contexto de la app

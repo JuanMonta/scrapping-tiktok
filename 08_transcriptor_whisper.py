@@ -45,7 +45,9 @@ def iniciar_transcripcion_pipeline():
         print(f"[ERROR] No existe la carpeta raíz '{config.DIR_VIDEOS_SCRAP}'.")
         return
 
-    print("🔌 Conectando a MariaDB para verificar transcripciones pendientes...")
+    print(
+        f"🔌 Conectando a {config.MOTOR_BD} para verificar transcripciones pendientes..."
+    )
     conexion = obtener_conexion_bd()
     cursor = conexion.cursor()
 
@@ -131,7 +133,7 @@ def iniciar_transcripcion_pipeline():
     cursor.close()
     conexion.close()
     print(
-        f"\n🎉 ¡Proceso finalizado! Se verificaron {encontrados} audios y se transcribieron {procesados} nuevos en MariaDB."
+        f"\n🎉 ¡Proceso finalizado! Se verificaron {encontrados} audios y se transcribieron {procesados} nuevos en {config.MOTOR_BD}."
     )
 
 

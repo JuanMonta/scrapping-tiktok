@@ -14,6 +14,7 @@ DESCRIPCIÓN:
 
 import json
 import re
+import config
 
 
 def analizar_rehydration_local():
@@ -21,9 +22,7 @@ def analizar_rehydration_local():
 
     try:
         # Leemos el archivo HTML que guardó Obscura
-        with open(
-            "diagnostico/contenido_tiktok.html", "r", encoding="utf-8"
-        ) as archivo:
+        with open(config.ARCHIVO_HTML_DIAG, "r", encoding="utf-8") as archivo:
             html = archivo.read()
 
         # Expresión regular ajustada al ID exacto que encontraste
@@ -38,13 +37,9 @@ def analizar_rehydration_local():
             datos_json = json.loads(resultado.group(1))
 
             # Lo guardamos bonito en un archivo para poder revisarlo
-            with open(
-                "diagnostico/datos_rehidratados.json", "w", encoding="utf-8"
-            ) as f_json:
+            with open(config.ARCHIVO_JSON_DIAG, "w", encoding="utf-8") as f_json:
                 json.dump(datos_json, f_json, indent=4, ensure_ascii=False)
-            print(
-                "--> Datos estructurados guardados en 'diagnostico/datos_rehidratados.json'"
-            )
+            print(f"--> Datos estructurados guardados en '{config.ARCHIVO_JSON_DIAG}'")
 
             # Vamos a explorar las llaves principales para entender la estructura
             print("\n=== ESTRUCTURA DEL JSON ENCONTRADO ===")
