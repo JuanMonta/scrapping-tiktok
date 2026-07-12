@@ -10,6 +10,10 @@ DESCRIPCIÓN:
 
 import os
 from enum import Enum
+from dotenv import load_dotenv
+
+# Cargar las variables del archivo .env al entorno de la computadora
+load_dotenv()
 
 # =============================================================================
 # 1. RUTAS Y DIRECTORIOS DEL SISTEMA
@@ -124,3 +128,26 @@ PAUSA_LOTE_MAX = 180.0
 MODELO_WHISPER = "base"
 IDIOMA_WHISPER = "es"
 LONGITUD_MIN_PARRAFO = 120  # Caracteres mínimos antes de cortar párrafo en punto
+
+# =============================================================================
+# 5. CONFIGURACIÓN DE BASE DE DATOS (MULTI-MOTOR)
+# =============================================================================
+
+# Opciones soportadas a futuro: "mariadb", "mysql", "sqlite"
+MOTOR_BD = "mariadb"
+
+# Credenciales de conexión para MariaDB / MySQL local
+BD_CONFIG = {
+    "host": os.getenv(
+        "DB_HOST", "localhost"
+    ),  # El segundo argumento es un valor por defecto
+    "port": int(os.getenv("DB_PORT", 3306)),
+    "user": os.getenv("DB_USER", "root"),
+    "password": os.getenv("DB_PASSWORD", ""),
+    "database": os.getenv("DB_DATABASE"),
+    "charset": "utf8mb4",  # Vital para soportar Emojis en los comentarios y hashtags
+    "autocommit": True,
+}
+
+# Ruta alternativa para cuando se decida usar SQLite en el futuro
+RUTA_SQLITE_DB = os.path.join(DIR_REGISTROS, "tiktok_maestro.db")
