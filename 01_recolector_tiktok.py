@@ -15,6 +15,7 @@ DESCRIPCIÓN:
 from playwright.sync_api import sync_playwright
 import time
 import os
+import config
 
 
 def iniciar_recoleccion():
@@ -22,22 +23,20 @@ def iniciar_recoleccion():
 
     with sync_playwright() as p:
         try:
-            print("Conectando a Obscura en Docker (puerto 9222)...")
-            navegador = p.chromium.connect_over_cdp("http://localhost:9222")
-
-            user_agent_comun = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            print(f"Conectando a Obscura en Docker (puerto {config.OBSCURA_PORT})...")
+            navegador = p.chromium.connect_over_cdp(config.DIR_OBSCURA)
 
             if len(navegador.contexts) > 0:
                 contexto = navegador.contexts[0]
             else:
-                contexto = navegador.new_context(user_agent=user_agent_comun)
+                contexto = navegador.new_context(user_agent=config.USER_AGENT_COMUN)
 
             if len(contexto.pages) > 0:
                 pagina = contexto.pages[0]
             else:
                 pagina = contexto.new_page()
 
-            url_objetivo = "https://www.tiktok.com/tag/hardwarepc"
+            url_objetivo = config.URL_OBJETIVO_TAG
             print(f"Navegando a: {url_objetivo}")
             pagina.goto(url_objetivo, timeout=60000)
 
@@ -57,14 +56,12 @@ def iniciar_recoleccion():
             html_puro = pagina.content()
 
             # Asegurar que la carpeta exista antes de intentar guardar
-            os.makedirs("diagnostico", exist_ok=True)
+            os.makedirs(config.DIR_DIAGNOSTICO, exist_ok=True)
 
             # Guardamos el HTML en un archivo local (Estilo manejo de archivos en Java)
-            with open(
-                "diagnostico/contenido_tiktok.html", "w", encoding="utf-8"
-            ) as archivo:
+            with open(config.ARCHIVO_HTML_DIAG, "w", encoding="utf-8") as archivo:
                 archivo.write(html_puro)
-            print("--> ¡Código HTML guardado en 'diagnostico/contenido_tiktok.html'!")
+            print(f"--> ¡Código HTML guardado en '{config.ARCHIVO_HTML_DIAG}'!")
 
             # INTENTO DE EXTRACCIÓN GENÉRICA
             print("Buscando enlaces de videos...")
