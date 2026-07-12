@@ -27,6 +27,7 @@ chrome-profiler-events*.json
 
 # IDEs and editors
 /__pycache__
+.env
 /.idea
 .project
 .classpath
