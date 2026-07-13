@@ -3,14 +3,10 @@
 # Directorios de datos
 capturas/
 diagnostico/
-registros/
 session_tiktok/
 videos_tiktok_scrap/
 
 # Archivos de datos y reportes
-#contenido_tiktok.html
-#datos_nativos.json
-#datos_rehidratados.json
 
 # compiled output
 /dist

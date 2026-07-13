@@ -110,9 +110,29 @@ def inicializar_base_de_datos():
                     REFERENCES `videos` (`id_video`) ON DELETE CASCADE ON UPDATE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         """)
-
         print(
             "\n🎉 ¡Esquema MariaDB actualizado! Listo para procesar con cola de enlaces y detección de caídas."
+        )
+
+        # ---------------------------------------------------------------------
+        # TABLA 4: EMBEDDINGS: Cerebro Semántico
+        # ---------------------------------------------------------------------
+        print("🛠️ Creando tabla normalizada de vectores `embeddings_videos`...")
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS `embeddings_videos` (
+                `id_embedding` BIGINT AUTO_INCREMENT NOT NULL,
+                `id_video` VARCHAR(50) NOT NULL,
+                `num_parrafo` INT NOT NULL,
+                `texto_fragmento` TEXT NOT NULL,
+                `vector_json` LONGTEXT NOT NULL,
+                PRIMARY KEY (`id_embedding`),
+                KEY `idx_video_parrafo` (`id_video`, `num_parrafo`),
+                CONSTRAINT `fk_embeddings_video` FOREIGN KEY (`id_video`) 
+                    REFERENCES `videos` (`id_video`) ON DELETE CASCADE ON UPDATE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        """)
+        print(
+            "🎉 ¡Tabla `embeddings_videos` creada exitosamente! Lista para recibir inteligencia."
         )
 
     except pymysql.MySQLError as e:

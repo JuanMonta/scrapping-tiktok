@@ -28,9 +28,9 @@ DIR_OBSCURA = f"http://localhost:{OBSCURA_PORT}"
 CARPETA_FFMPEG = r"D:\JellyFinServer\JellyFinTools"
 
 # Carpetas internas de almacenamiento (se autogeneran si no existen)
-DIR_SESSION = os.path.join(DIRECTORIO_RAIZ_PROYECTO, "session_tiktok")
 DIR_CAPTURAS = os.path.join(DIRECTORIO_RAIZ_PROYECTO, "capturas")
 DIR_DIAGNOSTICO = os.path.join(DIRECTORIO_RAIZ_PROYECTO, "diagnostico")
+DIR_SESSION = os.path.join(DIRECTORIO_RAIZ_PROYECTO, "session_tiktok")
 DIR_VIDEOS_SCRAP = os.path.join(DIRECTORIO_RAIZ_PROYECTO, "videos_tiktok_scrap")
 
 # Archivos de base de datos e índices
@@ -40,7 +40,8 @@ ARCHIVO_JSON_DIAG = os.path.join(DIR_DIAGNOSTICO, "datos_rehidratados.json")
 # =============================================================================
 # 2. PARÁMETROS DE SCRAPING Y RED
 # =============================================================================
-URL_OBJETIVO_TAG = "https://www.tiktok.com/tag/hardwarepc"
+TAG = "hardwarepc"
+URL_OBJETIVO_TAG = f"https://www.tiktok.com/tag/{TAG}"
 USER_AGENT_COMUN = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
 # Impedir que cargue los videos e imágenes cuando se hace scroll autmático.
