@@ -2,93 +2,152 @@
 =============================================================================
 PROYECTO: ScrappingTiktok
 ARCHIVO: app_bi.py
-ORDEN DE EJECUCIÓN: Interfaz Gráfica (Fase 4)
+ORDEN DE EJECUCIÓN: Interfaz Gráfica (Impulsado por Qwen 2.5)
 
 DESCRIPCIÓN:
-    Panel de Control y BI Conversacional web construido con Streamlit.
-    Implementa el modelo reactivo con memoria de sesión (session_state)
-    para mantener el historial del chat y preparar la inyección de SQL e IA.
+    BI Conversacional Generativo. Utiliza Qwen 2.5 Coder y Plotly Express
+    para generar consultas SQL dinámicas y renderizar gráficos a medida.
 =============================================================================
 """
 
 import streamlit as st
-import time
+import pandas as pd
+import plotly.express as px
+import f14_cerebro_llm as cerebro
 
-# 1. CONFIGURACIÓN DE LA PÁGINA (Debe ser siempre la primera línea de Streamlit)
-st.set_page_config(
-    page_title="TikTok BI Conversacional",
-    page_icon="🧠",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
+st.set_page_config(page_title="TikTok BI Conversacional", page_icon="🧠", layout="wide")
 
-# 2. INICIALIZACIÓN DE MEMORIA (El Estado de Sesión)
-# Si es la primera vez que se abre la página, creamos una lista vacía para el chat
 if "historial_mensajes" not in st.session_state:
     st.session_state.historial_mensajes = [
         {
             "rol": "ia",
-            "contenido": "¡Hola! Soy tu cerebro analítico de TikTok. Pídeme tablas, métricas o exploremos conceptos semánticos en tus videos.",
+            "explicacion": "¡Hola! Soy tu cerebro analítico impulsado por **Qwen 2.5 Coder**. Ahora puedo redactar SQL en tiempo real y diseñar el gráfico que me pidas.\n\n* 🥧 *'Hazme un gráfico de pastel con los 5 videos que tienen más likes'*\n* 📈 *'Grafica en una línea cómo han variado las vistas según la fecha de publicación'*\n* 🧠 *'¿En qué videos hablo de motherboards? Dame solo 3'*",
+            "data": None,
+            "grafico": "ninguno",
         }
     ]
 
-# 3. INTERFAZ: BARRA LATERAL (Sidebar para controles futuros)
 with st.sidebar:
     st.title("⚙️ Panel de Control")
-    st.caption("Motor: MariaDB + Whisper + Embeddings")
+    st.caption(f"Cerebro: {cerebro.config.MODELO_LLM}")
     st.divider()
-
-    if st.button("🗑️ Limpiar Historial de Chat", use_container_width=True):
+    if st.button("🗑️ Limpiar Historial", use_container_width=True):
         st.session_state.historial_mensajes = []
-        st.rerun()  # Fuerza a la página a recargarse limpia
+        st.rerun()
 
-# 4. INTERFAZ: CABECERA PRINCIPAL
 st.title("📊 Cerebro Gráfico: TikTok Analytics BI")
 st.markdown("---")
 
-# 5. RENDERIZAR EL HISTORIAL DEL CHAT EN PANTALLA
-# Recorremos la memoria y dibujamos cada mensaje con su icono correspondiente
+
+# =============================================================================
+# MOTOR DE RENDERIZADO VISUAL (Dibuja tablas y gráficos según la decisión de la IA)
+# CON ALERTA DE TABLAS VACÍAS
+# =============================================================================
+def renderizar_respuesta_ia(explicacion, df, tipo_grafico):
+    st.markdown(explicacion)
+
+    if df is not None:
+        # Si la tabla está vacía, avisamos al usuario al instante
+        if df.empty:
+            st.warning(
+                "⚠️ La consulta se completó, pero la base de datos no arrojó ningún"
+                " resultado para esos filtros exactos."
+            )
+        else:
+            st.dataframe(df, use_container_width=True, hide_index=True)
+
+            columnas = df.columns.tolist()
+            col_etiqueta = columnas[0]
+            col_valor = columnas[1] if len(columnas) > 1 else columnas[0]
+
+            try:
+                if tipo_grafico == "barras":
+                    fig = px.bar(
+                        df,
+                        x=col_etiqueta,
+                        y=col_valor,
+                        color=col_valor,
+                        color_continuous_scale="cyan",
+                    )
+                    fig.update_layout(
+                        template="plotly_dark",
+                        margin=dict(l=20, r=20, t=30, b=20),
+                    )
+                    st.plotly_chart(fig, use_container_width=True)
+
+                elif tipo_grafico == "pastel":
+                    fig = px.pie(
+                        df,
+                        names=col_etiqueta,
+                        values=col_valor,
+                        hole=0.3,
+                        color_discrete_sequence=px.colors.sequential.Cyan,
+                    )
+                    fig.update_layout(
+                        template="plotly_dark",
+                        margin=dict(l=20, r=20, t=30, b=20),
+                    )
+                    st.plotly_chart(fig, use_container_width=True)
+
+                elif tipo_grafico == "linea":
+                    fig = px.line(
+                        df,
+                        x=col_etiqueta,
+                        y=col_valor,
+                        markers=True,
+                        line_shape="spline",
+                    )
+                    fig.update_traces(line=dict(color="#00F2FE", width=3))
+                    fig.update_layout(
+                        template="plotly_dark",
+                        margin=dict(l=20, r=20, t=30, b=20),
+                    )
+                    st.plotly_chart(fig, use_container_width=True)
+            except Exception:
+                st.caption(
+                    f"⚠️ No se pudo renderizar el gráfico en formato"
+                    f" '{tipo_grafico}' con las columnas extraídas."
+                )
+
+
+# RENDERIZAR HISTORIAL DESDE MEMORIA RAM
 for mensaje in st.session_state.historial_mensajes:
     avatar = "🧑‍💻" if mensaje["rol"] == "usuario" else "🤖"
     with st.chat_message(mensaje["rol"], avatar=avatar):
-        st.markdown(mensaje["contenido"])
-
-# 6. ENTRADA DE USUARIO (La barra de búsqueda libre que pediste)
-pregunta_usuario = st.chat_input(
-    "Ej: Dame los videos que tienen menos visualizaciones al séptimo día..."
-)
-
-# Si el usuario escribió algo y presionó Enter:
-if pregunta_usuario:
-    # A) Mostrar la pregunta del usuario en pantalla de inmediato
-    with st.chat_message("usuario", avatar="🧑‍💻"):
-        st.markdown(pregunta_usuario)
-
-    # B) Guardar la pregunta en la memoria persistente
-    st.session_state.historial_mensajes.append(
-        {"rol": "usuario", "contenido": pregunta_usuario}
-    )
-
-    # C) Simular el tiempo de pensamiento y respuesta de la IA (Temporal para prueba)
-    with st.chat_message("ia", avatar="🤖"):
-        with st.spinner("🧠 Razonando consulta y analizando MariaDB..."):
-            time.sleep(1.5)  # Simulación de espera
-
-            # Aquí conectaremos en la Fase 5 la traducción de Texto a SQL y los Gráficos
-            respuesta_simulada = f"**[Simulación de IA]:** He recibido tu petición: *'{pregunta_usuario}'*. En el siguiente paso aquí aparecerán tus tablas de MariaDB y los gráficos dinámicos en tiempo real."
-            st.markdown(respuesta_simulada)
-
-            # Ejemplo de cómo se dibuja una tabla nativa en Streamlit con una orden:
-            st.info("💡 Así de sencillo se renderizarán tus datos en pantalla:")
-            st.json(
-                {
-                    "Video_ID": "7636257431659564296",
-                    "Estado": "ACTIVO",
-                    "Similitud_Semántica": "98.4%",
-                }
+        if mensaje["rol"] == "usuario":
+            st.markdown(mensaje["contenido"])
+        else:
+            renderizar_respuesta_ia(
+                mensaje["explicacion"], mensaje["data"], mensaje["grafico"]
             )
 
-    # D) Guardar la respuesta de la IA en la memoria
+# ENTRADA DEL USUARIO
+pregunta = st.chat_input("Escribe tu orden para Qwen 2.5 Coder...")
+
+if pregunta:
+    with st.chat_message("usuario", avatar="🧑‍💻"):
+        st.markdown(pregunta)
     st.session_state.historial_mensajes.append(
-        {"rol": "ia", "contenido": respuesta_simulada}
+        {"rol": "usuario", "contenido": pregunta}
     )
+
+    with st.chat_message("ia", avatar="🤖"):
+        with st.spinner("🧠 Qwen 2.5 escribiendo SQL y diseñando gráfico..."):
+
+            # Llamamos al cerebro generativo local
+            resultado = cerebro.razonar_y_ejecutar(pregunta)
+
+            # Renderizamos la respuesta en vivo
+            renderizar_respuesta_ia(
+                resultado["explicacion"], resultado["data"], resultado["tipo_grafico"]
+            )
+
+            # Guardamos el objeto intacto en la memoria de sesión
+            st.session_state.historial_mensajes.append(
+                {
+                    "rol": "ia",
+                    "explicacion": resultado["explicacion"],
+                    "data": resultado["data"],
+                    "grafico": resultado["tipo_grafico"],
+                }
+            )

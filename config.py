@@ -154,3 +154,9 @@ BD_CONFIG = {
 # Ruta alternativa para cuando se decida usar SQLite en el futuro
 RUTA_RAIZ_BD = "data_base"
 RUTA_SQLITE_DB = os.path.join(RUTA_RAIZ_BD, "tiktok_maestro.db")
+
+# =============================================================================
+# 6. CONFIGURACIÓN DEL CEREBRO GENERATIVO (LLM LOCAL CON OLLAMA)
+# =============================================================================
+MODELO_LLM = "qwen2.5-coder:7b"
+OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
