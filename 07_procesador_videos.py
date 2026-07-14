@@ -50,11 +50,11 @@ def procesar_videos():
     conexion = obtener_conexion_bd()
     cursor = conexion.cursor()
 
-    # 1. Obtener URLs nuevas esperando en la cola
+    # Obtener URLs nuevas esperando en la cola
     cursor.execute("SELECT url FROM cola_enlaces;")
     urls_cola = [fila[0] for fila in cursor.fetchall()]
 
-    # 2. Obtener videos antiguos ACTIVOS que necesitan actualización de métricas (>= 7 días)
+    # Obtener videos antiguos ACTIVOS que necesitan actualización de métricas (>= 7 días)
     cursor.execute(
         """
         SELECT v.url_origen 
@@ -148,7 +148,6 @@ def procesar_videos():
         try:
             with yt_dlp.YoutubeDL(opciones_ydl) as ydl:
                 info_video = ydl.extract_info(url, download=es_nuevo)
-
                 # =================================================================
                 # 🛑 MANEJO DE VIDEOS CAÍDOS, BORRADOS O BANEADOS POR TIKTOK
                 # =================================================================
@@ -188,6 +187,15 @@ def procesar_videos():
                 )
 
                 if es_nuevo:
+                    fecha_raw = str(info_video.get("upload_date", ""))
+                    if len(fecha_raw) == 8 and fecha_raw.isdigit():
+                        fecha_limpia = (
+                            f"{fecha_raw[:4]}-{fecha_raw[4:6]}-{fecha_raw[6:8]}"
+                        )
+                    else:
+                        fecha_limpia = (
+                            "2000-01-01"  # Fecha de respaldo en caso de error
+                        )
                     cursor.execute(
                         """
                         INSERT IGNORE INTO videos (
@@ -203,7 +211,7 @@ def procesar_videos():
                             info_video.get("duration", 0),
                             info_video.get("track", "Desconocido"),
                             info_video.get("artist", "Desconocido"),
-                            str(info_video.get("upload_date", "")),
+                            fecha_limpia,
                             ahora.strftime("%Y-%m-%d %H:%M:%S"),
                         ),
                     )
@@ -276,7 +284,7 @@ def procesar_videos():
                         f"  --> ✅ ¡Historial actualizado (Día {dias_total}) en {config.MOTOR_BD}!"
                     )
 
-                # 4. LIMPIEZA TRANSACCIONAL: Borramos el enlace de la cola apenas se procesó bien
+                # LIMPIEZA TRANSACCIONAL: Borramos el enlace de la cola apenas se procesó bien
                 cursor.execute("DELETE FROM cola_enlaces WHERE url = %s;", (url,))
 
         except Exception as e:
