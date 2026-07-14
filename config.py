@@ -160,3 +160,9 @@ RUTA_SQLITE_DB = os.path.join(RUTA_RAIZ_BD, "tiktok_maestro.db")
 # =============================================================================
 MODELO_LLM = "qwen2.5-coder:7b"
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
+
+# =============================================================================
+# 7. CONFIGURACIÓN DE MEMORIA DE STREAMLIT PARA LA IA
+# =============================================================================
+DIR_MEMORIA_IA = os.path.join(DIRECTORIO_RAIZ_PROYECTO, "memoria")
+ARCHIVO_PERFIL_MEMORIA_IA = os.path.join(DIR_MEMORIA_IA, "perfil_usuario.txt")

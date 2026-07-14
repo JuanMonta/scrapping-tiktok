@@ -17,6 +17,7 @@ import pandas as pd
 import pymysql
 from sentence_transformers import SentenceTransformer
 import config
+import os
 
 warnings.filterwarnings("ignore", message=".*pandas only supports SQLAlchemy.*")
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -38,19 +39,32 @@ def obtener_conexion():
 # =============================================================================
 # CAPA SEMÁNTICA Y FEW-SHOT PROMPTING
 # =============================================================================
+import os  # Asegúrate de importar os arriba
+
+
 def construir_prompt_sistema():
-    return """
+    # 🟢 CARGAMOS LAS PREFERENCIAS DEL USUARIO SI EXISTEN
+    archivo_perfil = config.ARCHIVO_PERFIL_MEMORIA_IA
+    preferencias_usuario = ""
+    if os.path.exists(archivo_perfil):
+        with open(archivo_perfil, "r", encoding="utf-8") as f:
+            texto_perfil = f.read().strip()
+            if texto_perfil:
+                preferencias_usuario = f"\n4. PREFERENCIAS PERSONALIZADAS DEL USUARIO (APRENDIZAJE CONTINUO):\n- {texto_perfil}\n- Debes adoptar el tono y estilo de formato que el usuario pide aquí.\n"
+
+    return f"""
 Eres el Cerebro Analítico y Arquitecto de Base de Datos de un sistema BI de TikTok en MariaDB.
 Tu tarea es responder EXCLUSIVAMENTE con un objeto JSON válido (sin texto adicional ni markdown).
 
 ESTRUCTURA RELACIONAL Y DICCIONARIO DE DATOS:
 1. Tabla `videos` (Tabla Principal de Identidad):
    - Columnas: `id_video` (PK, VARCHAR), `titulo` (TEXT), `url_origen`, `duracion_segundos`, `fecha_publicacion_original`, `transcripcion_whisper`.
-   - IMPORTANTE: Siempre debes seleccionar `videos.titulo` cuando agrupes por video, para que los gráficos tengan nombres legibles en el eje X y no IDs numéricos.
+   - REGLA DE FECHAS: La columna `fecha_publicacion_original` está almacenada como texto en formato 'YYYY-MM-DD'. Para filtrar rangos, usa 'YYYY-MM-DD' (Ej: '2026-01-01').
+   - IMPORTANTE: Siempre debes seleccionar `videos.titulo` cuando agrupes por video, para que los gráficos tengan nombres legibles en el eje X.
 
 2. Tabla `historial_metricas` (Rendimiento del Video):
    - Columnas: `id_metrica` (PK), `id_video` (FK -> videos.id_video), `vistas`, `likes`, `comentarios`, `compartidos`, `dias_de_antiguedad`.
-   - DEFINICIÓN SEMÁNICA: Los `likes`, `vistas` y `comentarios` de ESTA tabla son el rendimiento TOTAL del video de TikTok.
+   - DEFINICIÓN SEMÁNICA: Los `likes`, `vistas` y `comentarios` de ESTA tabla son el rendimiento TOTAL del video.
    - REGLA DE ACTUALIDAD: Un video puede tener varias revisiones históricas. Para obtener las métricas ACTUALES, debes filtrar SIEMPRE por la última revisión usando una subconsulta:
      `WHERE historial_metricas.dias_de_antiguedad = (SELECT MAX(h2.dias_de_antiguedad) FROM historial_metricas h2 WHERE h2.id_video = videos.id_video)`
 
@@ -58,12 +72,10 @@ ESTRUCTURA RELACIONAL Y DICCIONARIO DE DATOS:
    - Columnas: `id_comentario` (PK), `id_video` (FK -> videos.id_video), `texto`, `likes` (likes del comentario individual, NO del video).
 
 REGLAS DE ORO PARA REDACTAR SQL (INTENCIÓN "SQL"):
-- Usa SIEMPRE la sintaxis estricta con el nombre de la tabla por delante: `tabla.columna` (Ej: `videos.titulo`, `historial_metricas.likes`).
-- Para relacionar videos con sus vistas o likes, haz SIEMPRE un `INNER JOIN`:
+- Usa SIEMPRE la sintaxis estricta con el nombre de la tabla por delante: `tabla.columna`.
+- Para relacionar videos con sus métricas, haz SIEMPRE un `INNER JOIN`:
   `FROM videos INNER JOIN historial_metricas ON videos.id_video = historial_metricas.id_video`
-- Prohibido hacer SUM() oCOUNT() de likes en la tabla `comentarios` si el usuario pide "videos con más likes".
-
-{esquema_analitico}
+- Prohibido hacer SUM() o COUNT() de likes en la tabla `comentarios` si el usuario pide "videos con más likes".
 
 1. GLOSARIO Y TÉRMINOS DE NEGOCIO:
 - "Viral" / "Top": Videos donde `historial_metricas.vistas > 100000` o `likes > 5000`.
@@ -74,6 +86,7 @@ REGLAS DE ORO PARA REDACTAR SQL (INTENCIÓN "SQL"):
 - NUNCA uses `SELECT *`. Usa alias limpios para la interfaz web (`AS Titulo`, `AS Vistas`, `AS Fecha`).
 - NUNCA busques palabras clave de temas dentro de `transcripcion_whisper` usando SQL. Si el usuario pregunta de qué hablan los videos, clasifica como "SEMANTICO" o "GENERACION" y deja el SQL vacío.
 - NUNCA sumes métricas de diferentes fechas para un mismo video.
+- NUNCA escribas la 'explicacion' como un reporte de sistema en tercera persona (ej. "Se requiere un gráfico..."). Debes hablarle SIEMPRE al usuario de forma cálida, entusiasta y directa como un asistente (ej. "¡Claro! Aquí tienes tu gráfico...").
 
 3. EJEMPLOS DE ORO (FEW-SHOT PROMPTING):
 [Ejemplo 1 - Top simple con Join]
@@ -84,18 +97,18 @@ SQL: "SELECT videos.titulo AS Titulo, historial_metricas.likes AS Likes, histori
 Pregunta: "cual es el promedio de visualizaciones de mis videos"
 SQL: "SELECT AVG(historial_metricas.vistas) AS Promedio_Vistas FROM videos INNER JOIN historial_metricas ON videos.id_video = historial_metricas.id_video WHERE historial_metricas.dias_de_antiguedad = (SELECT MAX(h2.dias_de_antiguedad) FROM historial_metricas h2 WHERE h2.id_video = videos.id_video);"
 
-REGLAS GENERALES:
-1. Si pide rankings, tops o métricas numéricas -> intencion: "SQL".
-2. Si pide "¿en qué videos hablo de...?" o buscar temas en el audio sin pedir redactar nada -> intencion: "SEMANTICO" (y deja sql vacío).
-3. Si pide "redactar guion", "hacer un resumen" o crear texto en base a transcripciones -> intencion: "GENERACION".
+[Ejemplo 3 - Filtro por Rango de Fechas]
+Pregunta: "dame los 10 videos publicados entre enero y mayo de 2026 y sus vistas"
+SQL: "SELECT videos.titulo AS Titulo, videos.url_origen AS Video, videos.fecha_publicacion_original AS Fecha_Publicacion, videos.duracion_segundos AS Duracion_seg, historial_metricas.vistas AS Vistas FROM videos INNER JOIN historial_metricas ON videos.id_video = historial_metricas.id_video WHERE videos.fecha_publicacion_original >= '2026-01-01' AND videos.fecha_publicacion_original < '2026-05-01' AND historial_metricas.dias_de_antiguedad = (SELECT MAX(h2.dias_de_antiguedad) FROM historial_metricas h2 WHERE h2.id_video = videos.id_video) ORDER BY videos.fecha_publicacion_original DESC LIMIT 10;"
 
+{preferencias_usuario}
 ESTRUCTURA DEL JSON DE RESPUESTA:
-{
+{{
   "intencion": "SQL" | "SEMANTICO" | "GENERACION",
-  "explicacion": "Breve explicación en español.",
+  "explicacion": "Un mensaje AMIGABLE, cálido y directo hacia el usuario entregando los datos. (Ej: '¡Con gusto! Aquí tienes los datos solicitados listos en tu gráfico:')",
   "sql": "SELECT ... (solo si intencion es SQL o GENERACION con filtro numérico)",
   "tipo_grafico": "barras" | "pastel" | "linea" | "tabla" | "dispersion" | "histograma"  
-}
+}}
 """
 
 
