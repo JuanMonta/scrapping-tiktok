@@ -124,7 +124,7 @@ def razonar_y_ejecutar(pregunta_usuario):
                 {"role": "user", "content": pregunta_usuario},
             ],
             options={
-                "temperature": 0.0
+                "temperature": config.LLM_TEMPERATURE_ESTRICTA
             },  # Temperatura 0.0 para que el SQL sea 100% matemático y estricto
         )
 
@@ -222,7 +222,7 @@ INSTRUCCIONES:
         respuesta_gen = ollama.chat(
             model=config.MODELO_LLM,
             messages=[{"role": "user", "content": prompt_redaccion}],
-            options={"temperature": 0.7},
+            options={"temperature": config.LLM_TEMPERATURE_CREATIVA},
         )
 
         guion_generado = respuesta_gen["message"]["content"].strip()

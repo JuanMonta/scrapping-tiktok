@@ -129,7 +129,7 @@ def procesar_videos():
             "fragment_retries": 2,
             "ffmpeg_location": config.CARPETA_FFMPEG,
             "getcomments": es_nuevo,
-            "max_comments": [30, 5, 0, 0],
+            "max_comments": config.MAX_COMENTARIOS_YTDLP,
         }
 
         if es_nuevo:
@@ -141,8 +141,10 @@ def procesar_videos():
                     "preferredquality": "192",
                 }
             ]
-            opciones_ydl["outtmpl"] = os.path.join(ruta_directorio, "audio.%(ext)s")
-        else:
+            opciones_ydl["outtmpl"] = os.path.join(
+                ruta_directorio,
+                config.NOMBRE_AUDIO_PROCESADO.replace(".mp3", "") + ".%(ext)s",
+            )
             opciones_ydl["skip_download"] = True
 
         try:
@@ -194,8 +196,9 @@ def procesar_videos():
                         )
                     else:
                         fecha_limpia = (
-                            "2000-01-01"  # Fecha de respaldo en caso de error
-                        )
+                            config.FECHA_FALLBACK_SQL
+                        )  # Fecha de respaldo en caso de error
+
                     cursor.execute(
                         """
                         INSERT IGNORE INTO videos (
@@ -234,9 +237,9 @@ def procesar_videos():
                     comentarios_raw = info_video.get("comments", [])
                     if comentarios_raw:
                         print(
-                            f"  💬 Guardando {len(comentarios_raw[:30])} comentarios top en {config.MOTOR_BD}..."
+                            f"  💬 Guardando {len(comentarios_raw[:config.LIMITE_COMENTARIOS_BD])} comentarios top en {config.MOTOR_BD}..."
                         )
-                        for comm in comentarios_raw[:30]:
+                        for comm in comentarios_raw[: config.LIMITE_COMENTARIOS_BD]:
                             id_comm = str(
                                 comm.get("id")
                                 or f"comm_{random.randint(100000, 999999)}"

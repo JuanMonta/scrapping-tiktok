@@ -35,10 +35,17 @@ def extraer_ids_de_lote(nodo):
     ids = set()
     if isinstance(nodo, dict):
         for k, v in nodo.items():
-            if k in ["itemList", "aweme_list", "items"] and isinstance(v, list):
+            if k in config.LLAVES_LISTAS_TIKTOK and isinstance(v, list):
                 for item in v:
                     if isinstance(item, dict):
-                        video_id = item.get("id") or item.get("aweme_id")
+                        video_id = next(
+                            (
+                                item.get(key)
+                                for key in config.LLAVES_ID_VIDEO
+                                if item.get(key)
+                            ),
+                            None,
+                        )
                         if video_id:
                             ids.add(str(video_id))
             else:
@@ -54,10 +61,7 @@ def analizar_trafico_red(response):
         url = response.url
         if "tiktok.com" in url:
             # Filtro de endpoints de datos
-            if any(
-                keyword in url
-                for keyword in ["api", "item", "recommend", "challenge", "list"]
-            ):
+            if any(keyword in url for keyword in config.KEYWORDS_TRAFICO_API):
                 try:
                     datos = response.json()
 
@@ -73,9 +77,7 @@ def analizar_trafico_red(response):
                             VIDEOS_CAPTURA_MEMORIA.update(nuevos_ids)
 
                             # Procedemos a guardar el archivo JSON
-                            nombre_archivo = (
-                                f"api_capturada_{int(time.time() * 1000)}.json"
-                            )
+                            nombre_archivo = f"{config.PREFIX_ARCHIVOS_CAPTURA}{int(time.time() * 1000)}.json"
                             ruta_completa = os.path.join(
                                 config.DIR_CAPTURAS, nombre_archivo
                             )
@@ -109,16 +111,15 @@ def iniciar_recoleccion_persistente():
                 user_data_dir=config.DIR_SESSION,
                 headless=False,
                 channel="msedge",
-                args=[
-                    "--disable-blink-features=AutomationControlled",
-                    "--start-maximized",
+                args=config.EDGE_ARGS_ADICIONALES
+                + [
                     # LÍMITES DE ALMACENAMIENTO:
                     f"--disk-cache-size={config.CACHE_DISCO_MAX_BYTES}",  # Limita la caché general a máximo 100 MB
                     f"--media-cache-size={config.CACHE_MEDIA_MAX_BYTES}",  # Limita la caché de videos/audio a máximo 50 MB
                 ],
                 ignore_default_args=["--enable-automation", "--no-sandbox"],
                 viewport=None,
-                locale="es-ES",
+                locale=config.EDGE_LOCALE,
                 user_agent=config.USER_AGENT_COMUN,
                 service_workers="block",
             )
@@ -137,7 +138,7 @@ def iniciar_recoleccion_persistente():
 
                 def bloquear_multimedia(route):
                     # Ignoramos todo lo que sea un video, audio o imagen
-                    if route.request.resource_type in ["media", "image"]:
+                    if route.request.resource_type in config.RESOURCE_TYPES_A_BLOQUEAR:
                         route.abort()
                     else:
                         route.continue_()
@@ -174,7 +175,7 @@ def iniciar_recoleccion_persistente():
                 total_videos_anterior = len(VIDEOS_CAPTURA_MEMORIA)
 
                 # Límite: Si hacemos 8 scrolls (aprox. 40 segs) sin recibir ni un video nuevo, recargamos.
-                MAX_SCROLLS_ESTANCADO = 8
+                MAX_SCROLLS_ESTANCADO = config.MAX_SCROLLS_ESTANCADO
 
                 while True:
                     # Ejecutamos el scroll humanizado (con una pequeña variación aleatoria de tiempo)

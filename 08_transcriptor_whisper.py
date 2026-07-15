@@ -56,9 +56,9 @@ def iniciar_transcripcion_pipeline():
 
     # Recorremos todas las subcarpetas buscando archivos de audio
     for root, dirs, files in os.walk(config.DIR_VIDEOS_SCRAP):
-        if "audio.mp3" in files:
+        if config.NOMBRE_AUDIO_PROCESADO in files:
             encontrados += 1
-            ruta_audio = os.path.join(root, "audio.mp3")
+            ruta_audio = os.path.join(root, config.NOMBRE_AUDIO_PROCESADO)
 
             # 💡 EL TRUCO DE LA ARQUITECTURA: El nombre de la carpeta actual ES el id_video
             video_id = os.path.basename(root)

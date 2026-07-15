@@ -56,6 +56,42 @@ PALABRAS_CONTROL_SEGURIDAD = [
     "something went wrong",
 ]
 
+# ENDPOINTS Y PALABRAS CLAVE DEL TRÁFICO DE RED (05_recolector_nativo.py)====
+
+# Filtros para interceptar solo llamadas de datos de la API de TikTok
+KEYWORDS_TRAFICO_API = ["api", "item", "recommend", "challenge", "list"]
+PREFIX_ARCHIVOS_CAPTURA = "api_capturada_"
+RESOURCE_TYPES_A_BLOQUEAR = ["media", "image"]
+
+# Configuración del Perfil Persistente de Edge
+EDGE_LOCALE = "es-ES"
+EDGE_ARGS_ADICIONALES = [
+    "--disable-blink-features=AutomationControlled",
+    "--start-maximized",
+]
+# LLAVES ESTRUCTURALES DE LA API INTERNA DE TIKTOK================================
+# Llaves donde TikTok empaqueta sus listas de videos dentro de las respuestas JSON
+LLAVES_LISTAS_TIKTOK = ["itemList", "aweme_list", "items"]
+
+# Identificadores de video y usuario dentro de la estructura de la API
+LLAVES_ID_VIDEO = ["id", "aweme_id"]
+LLAVES_UNIQUE_ID_USER = ["uniqueId", "unique_id"]
+
+# REGLAS DE AGREGACIÓN============================================================
+# Límites del Perro Guardián (Watchdog) del Scroll antes de recargar la página
+MAX_SCROLLS_ESTANCADO = 8
+
+# Configuración de descargas de yt-dlp y FFmpeg
+NOMBRE_AUDIO_PROCESADO = "audio.mp3"
+LIMITE_COMENTARIOS_BD = 30
+MAX_COMENTARIOS_YTDLP = [
+    LIMITE_COMENTARIOS_BD,  # Número máximo de comentarios totales (sumando comentarios y sus respuestas)
+    5,  # Límite de comentarios principales (los que se publican directamente en el video, no las repuestas de otros usuarios)
+    0,  # Límite total de comentarios que son respuestas a los comentarios principales
+    0,  # Número de respuestas permitidas por comentario principal
+]  # Lotes de comentarios por niveles de yt-dlp
+# ===============================================================================
+
 # Impedir que cargue los videos e imágenes cuando se hace scroll autmático.
 # El scroll autmático su función principal es obtener la url de los vidos, no descargarlos para verlos.
 BLOCK_MULTIMEDIA = True
@@ -170,11 +206,18 @@ BD_CONFIG = {
 RUTA_RAIZ_BD = "data_base"
 RUTA_SQLITE_DB = os.path.join(RUTA_RAIZ_BD, "tiktok_maestro.db")
 
+# Fecha por DEFECTO en caso de error al extraer la fecha de un video
+FECHA_FALLBACK_SQL = "2000-01-01"
+
 # =============================================================================
 # 6. CONFIGURACIÓN DEL CEREBRO GENERATIVO (LLM LOCAL CON OLLAMA)
 # =============================================================================
 MODELO_LLM = "qwen2.5-coder:7b"
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
+
+# Parámetros térmicos de los modelos de Ollama
+LLM_TEMPERATURE_ESTRICTA = 0.0
+LLM_TEMPERATURE_CREATIVA = 0.7
 
 # =============================================================================
 # 7. CONFIGURACIÓN DE MEMORIA DE STREAMLIT PARA LA IA

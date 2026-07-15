@@ -37,7 +37,7 @@ def extraer_urls_de_datos(datos):
     def encontrar_items(obj):
         if isinstance(obj, dict):
             for k, v in obj.items():
-                if k in ["itemList", "aweme_list", "items"] and isinstance(v, list):
+                if k in config.LLAVES_LISTAS_TIKTOK and isinstance(v, list):
                     return v
                 resultado = encontrar_items(v)
                 if resultado:
@@ -55,11 +55,20 @@ def extraer_urls_de_datos(datos):
 
     for item in items:
         try:
-            video_id = item.get("id") or item.get("aweme_id")
+            video_id = next(
+                (item.get(key) for key in config.LLAVES_ID_VIDEO if item.get(key)), None
+            )
             author_info = item.get("author", {})
             usuario = None
             if isinstance(author_info, dict):
-                usuario = author_info.get("uniqueId") or author_info.get("unique_id")
+                usuario = next(
+                    (
+                        author_info.get(key)
+                        for key in config.LLAVES_UNIQUE_ID_USER
+                        if author_info.get(key)
+                    ),
+                    None,
+                )
 
             if video_id:
                 if usuario:
@@ -81,7 +90,7 @@ def buscar_videos_en_capturas():
     archivos = [
         f
         for f in os.listdir(config.DIR_CAPTURAS)
-        if f.startswith("api_capturada_") and f.endswith(".json")
+        if f.startswith(config.PREFIX_ARCHIVOS_CAPTURA) and f.endswith(".json")
     ]
     if not archivos:
         print(
