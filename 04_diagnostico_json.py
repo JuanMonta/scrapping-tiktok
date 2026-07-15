@@ -1,7 +1,7 @@
 """
 =============================================================================
 PROYECTO: ScrappingTiktok
-ARCHIVO: 06_diagnostico_json.py
+ARCHIVO: 04_diagnostico_json.py
 ORDEN DE EJECUCIÓN: Cuarto (Flujo de Diagnóstico / Emergencia)
 
 DESCRIPCIÓN:

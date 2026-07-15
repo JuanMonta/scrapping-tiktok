@@ -1,7 +1,7 @@
 """
 =============================================================================
 PROYECTO: ScrappingTiktok
-ARCHIVO: 02_analizar_botin.py
+ARCHIVO: 06_analizar_botin.py
 ORDEN DE EJECUCIÓN: Segundo (Flujo de Producción)
 
 DESCRIPCIÓN:

@@ -17,7 +17,7 @@ from sentence_transformers import SentenceTransformer
 import config
 
 # Nombre exacto del modelo optimizado para multilingüe/español
-MODELO_EMBEDDINGS = "paraphrase-multilingual-MiniLM-L12-v2"
+MODELO_EMBEDDINGS = config.MODELO_EMBEDDINGS
 
 
 def obtener_conexion_bd():

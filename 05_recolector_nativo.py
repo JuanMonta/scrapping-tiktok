@@ -1,7 +1,7 @@
 """
 =============================================================================
 PROYECTO: ScrappingTiktok
-ARCHIVO: 01_recolector_nativo.py
+ARCHIVO: 05_recolector_nativo.py
 ORDEN DE EJECUCIÓN: Primero (Flujo de Producción)
 
 DESCRIPCIÓN:

@@ -17,7 +17,7 @@ import pymysql
 from sentence_transformers import SentenceTransformer
 import config
 
-MODELO_EMBEDDINGS = "paraphrase-multilingual-MiniLM-L12-v2"
+MODELO_EMBEDDINGS = config.MODELO_EMBEDDINGS
 
 
 def obtener_conexion():

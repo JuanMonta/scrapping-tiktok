@@ -44,6 +44,18 @@ TAG = "hardwarepc"
 URL_OBJETIVO_TAG = f"https://www.tiktok.com/tag/{TAG}"
 USER_AGENT_COMUN = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
+# El ID del contenedor de <script> que almacena la base de datos JSON de la página
+SELECTOR_CONTAINER_TIKTOK = "__UNIVERSAL_DATA_FOR_REHYDRATION__"
+
+# Palabras clave utilizadas por el sistema de autopsia para detectar bloqueos o captchas
+PALABRAS_CONTROL_SEGURIDAD = [
+    "verify",
+    "captcha",
+    "security",
+    "login",
+    "something went wrong",
+]
+
 # Impedir que cargue los videos e imágenes cuando se hace scroll autmático.
 # El scroll autmático su función principal es obtener la url de los vidos, no descargarlos para verlos.
 BLOCK_MULTIMEDIA = True
@@ -134,6 +146,9 @@ LONGITUD_MIN_PARRAFO = 120  # Caracteres mínimos antes de cortar párrafo en pu
 # =============================================================================
 # 5. CONFIGURACIÓN DE BASE DE DATOS (MULTI-MOTOR)
 # =============================================================================
+
+# Modelo de representación vectorial para búsquedas semánticas (Embeddings)
+MODELO_EMBEDDINGS = "paraphrase-multilingual-MiniLM-L12-v2"
 
 # Opciones soportadas a futuro: "mariadb", "mysql", "sqlite"
 MOTOR_BD = "mariadb"

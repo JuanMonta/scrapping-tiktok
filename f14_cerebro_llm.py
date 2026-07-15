@@ -22,7 +22,7 @@ import os
 warnings.filterwarnings("ignore", message=".*pandas only supports SQLAlchemy.*")
 warnings.filterwarnings("ignore", category=UserWarning)
 
-MODELO_EMBEDDINGS = "paraphrase-multilingual-MiniLM-L12-v2"
+MODELO_EMBEDDINGS = config.MODELO_EMBEDDINGS
 
 
 def obtener_conexion():

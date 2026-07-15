@@ -1,7 +1,7 @@
 """
 =============================================================================
 PROYECTO: ScrappingTiktok
-ARCHIVO: 03_recolector_tiktok.py
+ARCHIVO: 01_recolector_tiktok.py
 ORDEN DE EJECUCIÓN: Primero (Flujo de Diagnóstico / Emergencia)
 
 DESCRIPCIÓN:

@@ -1,12 +1,12 @@
 """
 =============================================================================
 PROYECTO: ScrappingTiktok
-ARCHIVO: 05_analizar_html.py
+ARCHIVO: 03_analizar_html.py
 ORDEN DE EJECUCIÓN: Tercero (Flujo de Diagnóstico / Emergencia)
 
 DESCRIPCIÓN:
     Examina el archivo 'diagnostico/contenido_tiktok.html' y, mediante expresiones regulares,
-    localiza y extrae el bloque de datos JSON oculto de TikTok: '__UNIVERSAL_DATA_FOR_REHYDRATION__'.
+    localiza y extrae el bloque de datos JSON oculto de TikTok: '{config.SELECTOR_CONTAINER_TIKTOK}'.
     Guarda la información decodificada en 'datos_rehidratados.json', que contiene
     la base de datos con la que TikTok construye visualmente la web en el navegador.
 =============================================================================
@@ -18,7 +18,7 @@ import config
 
 
 def analizar_rehydration_local():
-    print("Iniciando extracción del bloque __UNIVERSAL_DATA_FOR_REHYDRATION__...")
+    print(f"Iniciando extracción del bloque {config.SELECTOR_CONTAINER_TIKTOK}...")
 
     try:
         # Leemos el archivo HTML que guardó Obscura
@@ -28,7 +28,9 @@ def analizar_rehydration_local():
         # Expresión regular ajustada al ID exacto que encontraste
         # Al usar ([^<]+) el motor de Python no tiene que ir preguntándose carácter por carácter "¿sigue un  aquí?".
         # Simplemente devora todo el texto de golpe hasta encontrar el siguiente '<' el cierre del script.
-        patron_exacto = r'id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([^<]+)</script>'
+        patron_exacto = (
+            rf'id="{config.SELECTOR_CONTAINER_TIKTOK}"[^>]*>([^<]+)</script>'
+        )
         resultado = re.search(patron_exacto, html)
 
         if resultado:

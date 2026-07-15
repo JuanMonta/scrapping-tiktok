@@ -1,7 +1,7 @@
 """
 =============================================================================
 PROYECTO: ScrappingTiktok
-ARCHIVO: 04_descubrir_estructura.py
+ARCHIVO: 02_descubrir_estructura.py
 ORDEN DE EJECUCIÓN: Segundo (Flujo de Diagnóstico / Emergencia)
 
 DESCRIPCIÓN:
@@ -78,13 +78,7 @@ def ejecutar_diagnostico():
 
         # Buscaremos palabras clave sospechosas por si acaso
         print("\n4. Verificación de palabras de control:")
-        for palabra in [
-            "verify",
-            "captcha",
-            "security",
-            "login",
-            "something went wrong",
-        ]:
+        for palabra in config.PALABRAS_CONTROL_SEGURIDAD:
             coincidencias = len(re.findall(palabra, html, re.IGNORECASE))
             print(f" - Palabra '{palabra}': {coincidencias} coincidencias.")
 
