@@ -212,6 +212,9 @@ FECHA_FALLBACK_SQL = "2000-01-01"
 # =============================================================================
 # 6. CONFIGURACIÓN DEL CEREBRO GENERATIVO (LLM LOCAL CON OLLAMA)
 # =============================================================================
+
+USE_IA = False
+
 MODELO_LLM = "qwen2.5-coder:7b"
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
 

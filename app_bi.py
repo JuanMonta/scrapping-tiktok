@@ -18,9 +18,13 @@ import os
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+import config
 
-# import f13_cerebro_bi as cerebro  # Gráficos sin usar IA
-import f14_cerebro_llm as cerebro  # Gráficos usando conexcion con IA
+if config.USE_IA:
+    import f14_cerebro_llm as cerebro  # Gráficos usando conexcion con IA
+else:
+    import f13_cerebro_bi as cerebro  # Gráficos sin usar IA
+
 
 # =============================================================================
 # GESTIÓN DE MEMORIA EN DISCO (Respaldo en carpeta 'memoria/')
