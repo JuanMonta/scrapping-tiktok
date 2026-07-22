@@ -30,6 +30,60 @@ os.makedirs(config.DIR_SESSION, exist_ok=True)
 VIDEOS_CAPTURA_MEMORIA = set()
 
 
+# =============================================================================
+# COSECHADOR VISUAL DOM (Atrapa videos directamente de la pantalla)
+# =============================================================================
+def cosechar_dom_en_pantalla(pagina):
+    """
+    Escanea las etiquetas <a> visibles en el DOM. Si encuentra videos que no
+    llegaron por la red, los estructura como JSON y los guarda en 'capturas/'.
+    """
+    try:
+        enlaces = pagina.query_selector_all("a[href*='/video/']")
+        paquete_dom = {"data": []}
+        ids_encontrados = set()
+
+        for e in enlaces:
+            href = e.get_attribute("href")
+            if href and "/video/" in href:
+                import re
+
+                match_id = re.search(r"/video/(\d+)", href)
+                match_user = re.search(r"@[^/]+", href)
+
+                if match_id:
+                    v_id = match_id.group(1)
+                    user = (
+                        match_user.group(0).replace("@", "")
+                        if match_user
+                        else "usuario"
+                    )
+
+                    if v_id not in VIDEOS_CAPTURA_MEMORIA:
+                        ids_encontrados.add(v_id)
+                        paquete_dom["data"].append(
+                            {"id": v_id, "author": {"uniqueId": user}}
+                        )
+
+        if ids_encontrados:
+            VIDEOS_CAPTURA_MEMORIA.update(ids_encontrados)
+            nombre_archivo = (
+                f"{config.PREFIX_ARCHIVOS_CAPTURA}dom_{int(time.time() * 1000)}.json"
+            )
+            ruta_completa = os.path.join(config.DIR_CAPTURAS, nombre_archivo)
+
+            with open(ruta_completa, "w", encoding="utf-8") as f:
+                json.dump(paquete_dom, f, indent=4, ensure_ascii=False)
+
+            print(
+                f"👁️ [COSECHA DOM] ¡Se atraparon {len(ids_encontrados)} videos en pantalla! Guardado en {nombre_archivo}"
+            )
+            return len(ids_encontrados)
+    except Exception:
+        pass
+    return 0
+
+
 def extraer_ids_de_lote(nodo):
     # Busca de forma recursiva todos los IDs de videos dentro del JSON interceptado.
     ids = set()
@@ -38,6 +92,9 @@ def extraer_ids_de_lote(nodo):
             if k in config.LLAVES_LISTAS_TIKTOK and isinstance(v, list):
                 for item in v:
                     if isinstance(item, dict):
+                        # Para cuando sea search buscamos 'item'
+                        if "item" in item and isinstance(item["item"], dict):
+                            item = item["item"]
                         video_id = next(
                             (
                                 item.get(key)
@@ -73,7 +130,7 @@ def analizar_trafico_red(response):
                         nuevos_ids = ids_en_respuesta - VIDEOS_CAPTURA_MEMORIA
 
                         if nuevos_ids:
-                            # ¡Botín nuevo detectado! Actualizamos el registro global
+                            # Botín nuevo detectado, Actualizamos el registro global
                             VIDEOS_CAPTURA_MEMORIA.update(nuevos_ids)
 
                             # Procedemos a guardar el archivo JSON
@@ -96,6 +153,55 @@ def analizar_trafico_red(response):
                     pass
     except Exception:
         pass
+
+
+def navegar_modo_tag_search(pagina):
+    # ===================================================================
+    # ESTRATEGIA DE CALENTAMIENTO (WARM-UP NAVIGATION)
+    # Evita que el firewall (Slardar) detecte un salto frío a la API de búsqueda
+    # ===================================================================
+    tiempo_observacion = round(
+        random.uniform(
+            config.PAGE_ON_RELOAD_VIDEO_LIST_WAIT_TIME_MIN,
+            config.PAGE_ON_RELOAD_VIDEO_LIST_WAIT_TIME_MAX,
+        ),
+        1,
+    )
+    tiempo_observacion_milis = int(tiempo_observacion * 1000)
+    print(
+        f"🌐 Realizando salto de calentamiento a la portada para inicializar cookies, observando por {tiempo_observacion} segundos..."
+    )
+    pagina.goto(config.URL_PRINCIPAL_TIKTOK, timeout=60000)
+    pagina.wait_for_timeout(tiempo_observacion_milis)  # Espera humana de cortesía
+
+    # Vamos al objetivo (sea Tag o Search) PRIMERO
+    print(f"🚀 Navegando a la URL objetivo: {config.URL_OBJETIVO}...")
+
+    pagina.goto(config.URL_OBJETIVO, timeout=60000)
+
+    if config.SCRAPPING_MODE == config.ScrappingMode.SEARCH:
+
+        # Esperamos a que cargue la página general de resultados
+        pagina.wait_for_load_state("networkidle", timeout=20000)
+        pagina.wait_for_timeout(3000)
+
+        try:
+            # Hacemos clic en la pestaña "Vídeos" para limpiar los resultados
+            print("📑 Cambiando a la pestaña exclusiva de 'Vídeos'...")
+            tab_selector = "//div[@role='tablist']//a[contains(., 'Vídeos') or contains(., 'Videos')]"
+            pagina.locator(tab_selector).first.click(
+                timeout=5000
+            )  # Le damos tiempo para buscar el botón; si ya estamos en video, seguirá de largo
+            # Esperamos a que la cuadrícula de videos se renderice
+            pagina.wait_for_timeout(4000)
+            print("✅ ¡Página de búsqueda cargada y firmada exitosamente!")
+
+        except Exception:
+            # Si da error es porque la pestaña ya estaba seleccionada o cargada, lo ignoramos en silencio
+            pass
+    else:
+        # --- MODO TAG: NAVEGACIÓN DIRECTA ESTÁNDAR ---
+        print(f"🏷️ [Modo Tag] Navegando directamente a: {config.URL_OBJETIVO}...")
 
 
 def iniciar_recoleccion_persistente():
@@ -147,10 +253,6 @@ def iniciar_recoleccion_persistente():
                 pagina.route("**/*", bloquear_multimedia)
             # ===================================================================
 
-            url_objetivo = config.URL_OBJETIVO_TAG
-            print(f"Navegando a: {url_objetivo}...")
-            pagina.goto(url_objetivo, timeout=60000)
-
             print("\n" + "=" * 60)
             print(" ¡RADAR DE RED ACTIVO EN TIEMPO REAL!")
             print(
@@ -160,11 +262,32 @@ def iniciar_recoleccion_persistente():
             print("=" * 60 + "\n")
 
             if config.SCROLL_MODE == config.ScrollMode.MANUAL:
-                # Mantener para usar scroll manual en la ventana de edge
+                tiempo_observacion = round(
+                    random.uniform(
+                        config.PAGE_ON_RELOAD_VIDEO_LIST_WAIT_TIME_MIN,
+                        config.PAGE_ON_RELOAD_VIDEO_LIST_WAIT_TIME_MAX,
+                    ),
+                    1,
+                )
+                tiempo_observacion_milis = int(tiempo_observacion * 1000)
+                print(
+                    f"🌐 Realizando salto de calentamiento a la portada para inicializar cookies, observando por {tiempo_observacion} segundos..."
+                )
+                pagina.goto(config.URL_PRINCIPAL_TIKTOK, timeout=60000)
+                pagina.wait_for_timeout(
+                    tiempo_observacion_milis
+                )  # Espera humana de cortesía
+
                 while True:
-                    pagina.wait_for_timeout(500)
+                    # Escaneamos la pantalla en tiempo real mientras se navega
+                    cosechar_dom_en_pantalla(pagina)
+
+                    # Esperamos 2 segundos entre escaneos para no saturar el procesador (CPU)
+                    pagina.wait_for_timeout(2000)
 
             elif config.SCROLL_MODE == config.ScrollMode.AUTO_VIDEO_LIST:
+                navegar_modo_tag_search(pagina)
+
                 # --- LOOP DE SCROLL AUTOMÁTICO CON PERRO GUARDIÁN (WATCHDOG) ---
                 print(
                     "[AUTO] Iniciando scroll automático con protección anti-estancamiento..."
@@ -174,7 +297,11 @@ def iniciar_recoleccion_persistente():
                 scrolls_sin_novedad = 0
                 total_videos_anterior = len(VIDEOS_CAPTURA_MEMORIA)
 
-                # Límite: Si hacemos 8 scrolls (aprox. 40 segs) sin recibir ni un video nuevo, recargamos.
+                limite_dom_search = random.randint(
+                    config.DOM_LIMIT_SEARCH_MIN, config.DOM_LIMIT_SEARCH_MAX
+                )
+
+                # Límite: Si hacemos por ejemplo 8 scrolls (aprox. 40 segs) sin recibir ni un video nuevo, recargamos.
                 MAX_SCROLLS_ESTANCADO = config.MAX_SCROLLS_ESTANCADO
 
                 while True:
@@ -183,8 +310,49 @@ def iniciar_recoleccion_persistente():
                         config.SCROLL_DESPLAZAMIENTO_MIN,
                         config.SCROLL_DESPLAZAMIENTO_MAX,
                     )
-                    # pagina.mouse.wheel(0, desplazamiento_humanizado)
-                    pagina.evaluate(f"window.scrollBy(0, {desplazamiento_humanizado});")
+                    # Movemos el cursor al centro de la pantalla para hacer foco en la cuadrícula
+                    pagina.mouse.move(500, 500)
+                    # Giramos la rueda del ratón físicamente (Funciona en Tags, Búsquedas y Perfiles)
+                    pagina.mouse.wheel(0, desplazamiento_humanizado)
+
+                    cosechar_dom_en_pantalla(pagina)
+
+                    # LIMPIEZA DE DOM PARA MODO SEARC: Evita que la acumulación masiva de videos congele la PC del usuario
+                    if config.SCRAPPING_MODE == config.ScrappingMode.SEARCH:
+                        # Contamos cuántas tarjetas de video están dibujadas actualmente en la pantalla
+                        nodos_dom_actuales = pagina.evaluate(
+                            "document.querySelectorAll('a[href*=\"/video/\"]').length"
+                        )
+
+                        if nodos_dom_actuales >= limite_dom_search:
+                            print(
+                                f"\n🧹 [LIMPIEZA DE DOM - SEARCH] Se acumularon {nodos_dom_actuales} videos en la pantalla."
+                            )
+                            print(
+                                "🔄 Recargando la pestaña para vaciar la memoria RAM y mantener la fluidez visual..."
+                            )
+
+                            try:
+                                # Reutilizamos tu método limpio: va a portada, asienta cookies y vuelve a la pestaña Vídeos
+                                navegar_modo_tag_search(pagina)
+                            except Exception as e_clean:
+                                print(
+                                    f"  ⚠️ Aviso durante la limpieza del DOM: {e_clean}"
+                                )
+                                pagina.goto(config.URL_OBJETIVO, timeout=60000)
+
+                            # Reset completo de contadores para empezar el nuevo ciclo frescos
+                            scrolls_sin_novedad = 0
+                            total_videos_anterior = len(VIDEOS_CAPTURA_MEMORIA)
+                            limite_dom_search = random.randint(
+                                config.DOM_LIMIT_SEARCH_MIN,
+                                config.DOM_LIMIT_SEARCH_MAX,
+                            )
+                            print(
+                                f"✅ Pantalla ligera y libre de lag. Próxima limpieza en ~{limite_dom_search} videos.\n"
+                            )
+                            continue  # Saltamos al inicio del while para seguir bajando en la pantalla limpia
+
                     tiempo_espera_scroll = round(
                         random.uniform(
                             config.SCROLL_PAUSA_MIN, config.SCROLL_PAUSA_MAX
@@ -254,7 +422,7 @@ def iniciar_recoleccion_persistente():
                                 f"  ⚠️ Aviso durante la recarga (la red puede ser lenta): {e_reload}"
                             )
                             # Si falla el reload suave, forzamos un goto directo a la URL
-                            pagina.goto(config.URL_OBJETIVO_TAG, timeout=60000)
+                            pagina.goto(config.URL_OBJETIVO, timeout=60000)
 
                         # Reset completo de los contadores del Watchdog
                         scrolls_sin_novedad = 0
@@ -264,6 +432,22 @@ def iniciar_recoleccion_persistente():
                         )
 
             elif config.SCROLL_MODE == config.ScrollMode.AUTO_VIDEO_INDIVIDUAL:
+                tiempo_observacion = round(
+                    random.uniform(
+                        config.PAGE_ON_RELOAD_VIDEO_LIST_WAIT_TIME_MIN,
+                        config.PAGE_ON_RELOAD_VIDEO_LIST_WAIT_TIME_MAX,
+                    ),
+                    1,
+                )
+                tiempo_observacion_milis = int(tiempo_observacion * 1000)
+                print(
+                    f"🌐 Realizando salto de calentamiento a la portada para inicializar cookies, observando por {tiempo_observacion} segundos..."
+                )
+                pagina.goto(config.URL_PRINCIPAL_TIKTOK, timeout=60000)
+                pagina.wait_for_timeout(
+                    tiempo_observacion_milis
+                )  # Espera humana de cortesía
+
                 # --- LOOP DE SCROLL AUTOMÁTICO HUMANIZADO PARA VIDEOS INDIVIDUALES ---
                 print(
                     "[AUTO] Iniciando consumo humanizado de videos con protección de RAM..."
@@ -281,6 +465,8 @@ def iniciar_recoleccion_persistente():
                     # Simula presionar "Flecha Abajo" para pasar al siguiente video
                     pagina.keyboard.press("ArrowDown")
                     videos_vistos_sesion += 1
+
+                    cosechar_dom_en_pantalla(pagina)
 
                     # Curva de Retención Humana (Simulando cuánto tiempo te quedas viendo el clip)
                     probabilidad = (
@@ -365,7 +551,7 @@ def iniciar_recoleccion_persistente():
                         except Exception as e_reload:
                             print(f"  ⚠️ Aviso en reload (red lenta): {e_reload}")
                             # Si falla el reload, forzamos navegación directa a la URL objetivo
-                            pagina.goto(config.URL_OBJETIVO_TAG, timeout=60000)
+                            pagina.goto(config.URL_OBJETIVO, timeout=60000)
 
                         # Reinicio completo del ciclo
                         videos_vistos_sesion = 0

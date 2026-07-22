@@ -56,6 +56,9 @@ def extraer_urls_de_datos(datos):
 
     for item in items:
         try:
+            # Para cuando sea search desenvolvemos el video si viene dentro de "item"
+            if "item" in item and isinstance(item["item"], dict):
+                item = item["item"]
             video_id = next(
                 (item.get(key) for key in config.LLAVES_ID_VIDEO if item.get(key)), None
             )
