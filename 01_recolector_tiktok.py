@@ -23,20 +23,23 @@ def iniciar_recoleccion():
 
     with sync_playwright() as p:
         try:
-            print(f"Conectando a Obscura en Docker (puerto {config.OBSCURA_PORT})...")
-            navegador = p.chromium.connect_over_cdp(config.DIR_OBSCURA)
+            print(
+                f"Cargando Microsoft Edge con sesión local en: {config.DIR_SESSION}..."
+            )
+            navegador = p.chromium.launch_persistent_context(
+                user_data_dir=config.DIR_SESSION,
+                headless=False,
+                channel="msedge",
+                args=config.EDGE_ARGS_ADICIONALES,
+                ignore_default_args=["--enable-automation", "--no-sandbox"],
+                viewport=None,
+                locale=config.EDGE_LOCALE,
+                user_agent=config.USER_AGENT_COMUN,
+            )
 
-            if len(navegador.contexts) > 0:
-                contexto = navegador.contexts[0]
-            else:
-                contexto = navegador.new_context(user_agent=config.USER_AGENT_COMUN)
+            pagina = navegador.pages[0] if navegador.pages else navegador.new_page()
 
-            if len(contexto.pages) > 0:
-                pagina = contexto.pages[0]
-            else:
-                pagina = contexto.new_page()
-
-            url_objetivo = config.URL_OBJETIVO_TAG
+            url_objetivo = config.URL_OBJETIVO
             print(f"Navegando a: {url_objetivo}")
             pagina.goto(url_objetivo, timeout=60000)
 
