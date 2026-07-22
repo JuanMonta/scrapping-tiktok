@@ -123,7 +123,7 @@ def iniciar_transcripcion_pipeline():
                 )
 
                 print(
-                    f"  --> ✅ ¡Transcripción guardada directamente en la tabla `videos`!"
+                    "  --> ✅ ¡Transcripción guardada directamente en la tabla `videos`!"
                 )
                 procesados += 1
 
