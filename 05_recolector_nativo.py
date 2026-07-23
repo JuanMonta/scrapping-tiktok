@@ -19,6 +19,7 @@ import time
 import random
 from playwright.sync_api import sync_playwright
 import config
+import utils
 
 # Configuración de rutas
 # Aseguramos la creación de carpetas utilizando las rutas centralizadas
@@ -143,7 +144,7 @@ def analizar_trafico_red(response):
                                 json.dump(datos, f, indent=4, ensure_ascii=False)
 
                             print(
-                                f"🌟 [¡NUEVO LOTE!] Guardado en: {config.DIR_CAPTURAS}/{nombre_archivo} (Aporta {len(nuevos_ids)} videos nuevos)"
+                                f"\r{' ' * 110}\r🌟 [¡NUEVO LOTE!] Guardado en: {config.DIR_CAPTURAS}/{nombre_archivo} (Aporta {len(nuevos_ids)} videos nuevos)"
                             )
                         else:
                             # Si todos los IDs ya existían, el scroll repitió datos. Lo ignoramos en silencio.
@@ -167,13 +168,13 @@ def navegar_modo_tag_search(pagina):
         ),
         1,
     )
-    tiempo_observacion_milis = int(tiempo_observacion * 1000)
-    print(
-        f"🌐 Realizando salto de calentamiento a la portada para inicializar cookies, observando por {tiempo_observacion} segundos..."
-    )
-    pagina.goto(config.URL_PRINCIPAL_TIKTOK, timeout=60000)
-    pagina.wait_for_timeout(tiempo_observacion_milis)  # Espera humana de cortesía
 
+    pagina.goto(config.URL_PRINCIPAL_TIKTOK, timeout=60000)
+    utils.espera_dinamica(
+        pagina,
+        tiempo_observacion,
+        f"🌐 Realizando salto de calentamiento a la portada para inicializar cookies, observando por {tiempo_observacion} segundos...",
+    )
     # Vamos al objetivo (sea Tag o Search) PRIMERO
     print(f"🚀 Navegando a la URL objetivo: {config.URL_OBJETIVO}...")
 
@@ -269,14 +270,12 @@ def iniciar_recoleccion_persistente():
                     ),
                     1,
                 )
-                tiempo_observacion_milis = int(tiempo_observacion * 1000)
-                print(
-                    f"🌐 Realizando salto de calentamiento a la portada para inicializar cookies, observando por {tiempo_observacion} segundos..."
-                )
                 pagina.goto(config.URL_PRINCIPAL_TIKTOK, timeout=60000)
-                pagina.wait_for_timeout(
-                    tiempo_observacion_milis
-                )  # Espera humana de cortesía
+                utils.espera_dinamica(
+                    pagina,
+                    tiempo_observacion,
+                    f"🌐 Realizando salto de calentamiento a la portada para inicializar cookies, observando por {tiempo_observacion} segundos...",
+                )
 
                 while True:
                     # Escaneamos la pantalla en tiempo real mientras se navega
@@ -390,10 +389,11 @@ def iniciar_recoleccion_persistente():
                             ),
                             1,
                         )
-                        print(
-                            f"☕ Simulando distracción humana antes de refrescar ({tiempo_pausa_reload}s)..."
+                        utils.espera_dinamica(
+                            pagina,
+                            tiempo_pausa_reload,
+                            f"☕ Simulando distracción humana antes de refrescar ({tiempo_pausa_reload}s)...",
                         )
-                        pagina.wait_for_timeout(int(tiempo_pausa_reload * 1000))
 
                         print(
                             "🔄 Recargando la página para limpiar memoria y solicitar un feed fresco..."
@@ -411,11 +411,11 @@ def iniciar_recoleccion_persistente():
                                 ),
                                 1,
                             )
-                            tiempo_observacion_milis = int(tiempo_observacion * 1000)
-                            print(
-                                f"👀 Usuario observando nuevo contenido por {tiempo_observacion} segundos..."
+                            utils.espera_dinamica(
+                                pagina,
+                                tiempo_observacion,
+                                f"👀 Usuario observando nuevo contenido por {tiempo_observacion} segundos...",
                             )
-                            pagina.wait_for_timeout(tiempo_observacion_milis)
 
                         except Exception as e_reload:
                             print(
@@ -439,14 +439,13 @@ def iniciar_recoleccion_persistente():
                     ),
                     1,
                 )
-                tiempo_observacion_milis = int(tiempo_observacion * 1000)
-                print(
-                    f"🌐 Realizando salto de calentamiento a la portada para inicializar cookies, observando por {tiempo_observacion} segundos..."
-                )
                 pagina.goto(config.URL_PRINCIPAL_TIKTOK, timeout=60000)
-                pagina.wait_for_timeout(
-                    tiempo_observacion_milis
-                )  # Espera humana de cortesía
+
+                utils.espera_dinamica(
+                    pagina,
+                    tiempo_observacion,
+                    f"🌐 Realizando salto de calentamiento a la portada para inicializar cookies, observando por {tiempo_observacion} segundos...",
+                )
 
                 # --- LOOP DE SCROLL AUTOMÁTICO HUMANIZADO PARA VIDEOS INDIVIDUALES ---
                 print(
@@ -501,12 +500,11 @@ def iniciar_recoleccion_persistente():
                         )
                         tipo_vista = "⭐ [Alta retención]"
 
-                    print(
-                        f"  📺 Video #{videos_vistos_sesion:02d}/{limite_para_recargar} | {tipo_vista} -> Esperando {tiempo_espera}s..."
+                    utils.espera_dinamica(
+                        pagina,
+                        tiempo_espera,
+                        f"  📺 Video #{videos_vistos_sesion:02d}/{limite_para_recargar} | {tipo_vista} -> Esperando {tiempo_espera}s...",
                     )
-
-                    # Convertimos a milisegundos para Playwright
-                    pagina.wait_for_timeout(int(tiempo_espera * 1000))
 
                     # ¿Alcanzamos el límite higiénico para liberar memoria RAM?
                     if videos_vistos_sesion >= limite_para_recargar:
@@ -522,11 +520,11 @@ def iniciar_recoleccion_persistente():
                             ),
                             1,
                         )
-                        print(
-                            f"☕ Simulando distracción antes de refrescar el feed ({pausa_recarga} segundos)..."
+                        utils.espera_dinamica(
+                            pagina,
+                            pausa_recarga,
+                            f"☕ Simulando distracción antes de refrescar el feed ({pausa_recarga} segundos)...",
                         )
-                        pagina.wait_for_timeout(int(pausa_recarga * 1000))
-
                         print(
                             "🔄 Refrescando pestaña para destruir reproductores de video acumulados en RAM..."
                         )
@@ -542,12 +540,11 @@ def iniciar_recoleccion_persistente():
                                 ),
                                 1,
                             )
-                            tiempo_observacion_milis = int(tiempo_observacion * 1000)
-                            print(
-                                f"👀 Usuario observando nuevo contenido por {tiempo_observacion} segundos..."
+                            utils.espera_dinamica(
+                                pagina,
+                                tiempo_observacion,
+                                f"👀 Usuario observando nuevo contenido por {tiempo_observacion} segundos...",
                             )
-                            pagina.wait_for_timeout(tiempo_observacion_milis)
-
                         except Exception as e_reload:
                             print(f"  ⚠️ Aviso en reload (red lenta): {e_reload}")
                             # Si falla el reload, forzamos navegación directa a la URL objetivo
