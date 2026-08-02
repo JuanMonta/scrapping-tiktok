@@ -1,0 +1,42 @@
+name: Verificar sincronizacion de .env.example
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'config.py'
+      - '.env.example'
+      - 'sync_env.py'
+  pull_request:
+    paths:
+      - 'config.py'
+      - '.env.example'
+      - 'sync_env.py'
+
+permissions:
+  contents: read
+
+jobs:
+  env-sync-check:
+    name: .env.example en sincronia con config.py
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verificar sincronizacion (solo lectura)
+        run: python sync_env.py --check-ci
+
+      - name: Fallar si el ejemplo esta desactualizado
+        if: failure()
+        run: |
+          echo "::error::'.env.example' no esta sincronizado con 'config.py'."
+          echo "Corrige localmente con: python sync_env.py --update-example"
+          echo "y agrega los cambios a tu commit/PR."
+          exit 1
