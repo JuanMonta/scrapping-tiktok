@@ -14,6 +14,7 @@ DESCRIPCIÓN:
 import os
 import random
 import re
+import shutil
 import sys
 import time
 from datetime import datetime
@@ -147,7 +148,7 @@ def procesar_videos():
             }
 
             if es_nuevo:
-                opciones_ydl["format"] = "bestaudio/best"
+                opciones_ydl["format"] = "bestaudio/best[acodec!=none]/best"
                 opciones_ydl["postprocessors"] = [
                     {
                         "key": "FFmpegExtractAudio",
@@ -193,6 +194,23 @@ def procesar_videos():
 
                         # Borramos de la cola transaccionalmente y pasamos al siguiente
                         cursor.execute("DELETE FROM cola_enlaces WHERE url = %s;", (url,))
+                        continue
+                    # =================================================================
+
+                    # 🆕 VERIFICACIÓN: el MP3 debe existir antes de dar el video por procesado.
+                    # Con 'ignoreerrors=True' yt-dlp no lanza excepción si el post-procesador
+                    # falla (ej. formato descargado sin pista de audio). Detectamos ese caso
+                    # para no insertar un video que 08 jamás podría transcribir.
+                    ruta_mp3 = os.path.join(
+                        ruta_directorio, config.NOMBRE_AUDIO_PROCESADO
+                    )
+                    if es_nuevo and not os.path.exists(ruta_mp3):
+                        print(
+                            "  --> ⚠️ No se generó audio.mp3 (el formato descargado no tenía "
+                            "pista de audio). Se limpia el parcial y el enlace queda en la "
+                            "cola para reintentar en la próxima ejecución."
+                        )
+                        shutil.rmtree(ruta_directorio, ignore_errors=True)
                         continue
                     # =================================================================
 
