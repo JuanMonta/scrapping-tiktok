@@ -38,11 +38,32 @@ def asegurar_columnas_migracion(cursor):
         ("videos", "estado VARCHAR(30) NOT NULL DEFAULT 'ACTIVO'"),
         ("videos", "transcripcion_whisper LONGTEXT"),
         ("comentarios", "clasificacion_ia VARCHAR(50) DEFAULT 'Sin clasificar'"),
+        # === Enriquecimiento para creación de contenido (P1/P2) ===
+        ("videos", "tag_origen VARCHAR(100) DEFAULT 'desconocido'"),
+        ("videos", "fecha_publicacion_dt DATETIME NULL"),
+        ("videos", "tema_clasificado_ia VARCHAR(100) DEFAULT 'Sin clasificar'"),
+        ("historial_metricas", "guardados BIGINT DEFAULT 0"),
+        ("cola_enlaces", "tag_origen VARCHAR(100) DEFAULT 'desconocido'"),
     ]
     for tabla, definicion in alteraciones:
         cursor.execute(
             f"ALTER TABLE `{tabla}` ADD COLUMN IF NOT EXISTS {definicion};"
         )
+
+    # Índice para filtrar por nicho (se agrega solo si aún no existe)
+    cursor.execute(
+        """
+        SELECT COUNT(*) FROM information_schema.statistics
+        WHERE table_schema = DATABASE()
+          AND table_name = 'videos'
+          AND index_name = 'idx_tag_origen';
+        """
+    )
+    if cursor.fetchone()[0] == 0:
+        cursor.execute(
+            "ALTER TABLE `videos` ADD INDEX `idx_tag_origen` (`tag_origen`);"
+        )
+
     print("✅ Migración de columnas verificada (esquemas viejos autoreparados).")
 
 
@@ -82,6 +103,7 @@ def inicializar_base_de_datos():
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS `cola_enlaces` (
                 `url` VARCHAR(255) NOT NULL,
+                `tag_origen` VARCHAR(100) DEFAULT 'desconocido',
                 `fecha_agregado` DATETIME NOT NULL,
                 PRIMARY KEY (`url`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -102,10 +124,14 @@ def inicializar_base_de_datos():
                 `musica_artista` VARCHAR(255) DEFAULT 'Desconocido',
                 `fecha_publicacion_original` VARCHAR(50),
                 `fecha_primer_scraping` DATETIME NOT NULL,
+                `tag_origen` VARCHAR(100) DEFAULT 'desconocido',
+                `fecha_publicacion_dt` DATETIME NULL,
+                `tema_clasificado_ia` VARCHAR(100) DEFAULT 'Sin clasificar',
                 `estado` VARCHAR(30) NOT NULL DEFAULT 'ACTIVO',
                 `transcripcion_whisper` LONGTEXT,
                 PRIMARY KEY (`id_video`),
-                KEY `idx_estado` (`estado`)
+                KEY `idx_estado` (`estado`),
+                KEY `idx_tag_origen` (`tag_origen`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         """)
 
@@ -123,6 +149,7 @@ def inicializar_base_de_datos():
                 `likes` BIGINT DEFAULT 0,
                 `comentarios` BIGINT DEFAULT 0,
                 `compartidos` BIGINT DEFAULT 0,
+                `guardados` BIGINT DEFAULT 0,
                 PRIMARY KEY (`id_metrica`),
                 KEY `idx_video_fecha` (`id_video`, `fecha_revision`),
                 CONSTRAINT `fk_metricas_video` FOREIGN KEY (`id_video`) 
@@ -175,6 +202,81 @@ def inicializar_base_de_datos():
 
         # Autoreparación de esquemas antiguos (después de garantizar que las tablas existen)
         asegurar_columnas_migracion(cursor)
+
+        # ---------------------------------------------------------------------
+        # VISTA ANALÍTICA: Desempeño de videos con métricas derivadas
+        # ---------------------------------------------------------------------
+        print("🛠️ Creando vista analítica `v_video_desempeno`...")
+        cursor.execute("""
+            CREATE OR REPLACE VIEW `v_video_desempeno` AS
+            SELECT
+                v.id_video,
+                v.url_origen,
+                v.titulo,
+                v.tag_origen,
+                v.estado,
+                v.fecha_publicacion_original,
+                v.fecha_publicacion_dt,
+                v.fecha_primer_scraping,
+                v.duracion_segundos,
+                v.musica_cancion,
+                v.musica_artista,
+                v.tema_clasificado_ia,
+                v.transcripcion_whisper,
+                h_ult.fecha_revision AS ultima_revision,
+                h_ult.dias_de_antiguedad AS dias_desde_scraping,
+                h_ult.vistas,
+                h_ult.likes,
+                h_ult.comentarios,
+                h_ult.compartidos,
+                COALESCE(h_ult.guardados, 0) AS guardados,
+                h_prim.vistas AS vistas_iniciales,
+                (h_ult.vistas - h_prim.vistas) AS delta_vistas,
+                DATEDIFF(h_ult.fecha_revision, h_prim.fecha_revision) AS dias_entre_revisiones,
+                ROUND(
+                    (h_ult.vistas - h_prim.vistas)
+                    / NULLIF(DATEDIFF(h_ult.fecha_revision, h_prim.fecha_revision), 0),
+                    2
+                ) AS velocidad_vistas_por_dia,
+                ROUND(
+                    (h_ult.likes + h_ult.comentarios + h_ult.compartidos + COALESCE(h_ult.guardados, 0))
+                    / NULLIF(h_ult.vistas, 0),
+                    4
+                ) AS tasa_interaccion,
+                ROUND(
+                    COALESCE(h_ult.guardados, 0) / NULLIF(h_ult.vistas, 0),
+                    4
+                ) AS ratio_guardados_vistas,
+                TIMESTAMPDIFF(
+                    HOUR,
+                    COALESCE(v.fecha_publicacion_dt, v.fecha_primer_scraping),
+                    v.fecha_primer_scraping
+                ) AS horas_desde_publicacion_al_scrapear,
+                DATEDIFF(
+                    CURDATE(),
+                    COALESCE(v.fecha_publicacion_dt, v.fecha_primer_scraping)
+                ) AS dias_desde_publicacion
+            FROM videos v
+            LEFT JOIN historial_metricas h_ult
+                ON h_ult.id_video = v.id_video
+                AND h_ult.id_metrica = (
+                    SELECT h2.id_metrica FROM historial_metricas h2
+                    WHERE h2.id_video = v.id_video
+                    ORDER BY h2.fecha_revision DESC, h2.id_metrica DESC
+                    LIMIT 1
+                )
+            LEFT JOIN historial_metricas h_prim
+                ON h_prim.id_video = v.id_video
+                AND h_prim.id_metrica = (
+                    SELECT h2.id_metrica FROM historial_metricas h2
+                    WHERE h2.id_video = v.id_video
+                    ORDER BY h2.fecha_revision ASC, h2.id_metrica ASC
+                    LIMIT 1
+                );
+        """)
+        print(
+            "✅ Vista `v_video_desempeno` creada/actualizada (métricas derivadas en tiempo real)."
+        )
 
         # Verificación final: listamos las tablas reales
         cursor.execute(

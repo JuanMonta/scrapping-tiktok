@@ -47,7 +47,10 @@ def cosechar_dom_en_pantalla(pagina):
     """
     try:
         enlaces = pagina.query_selector_all("a[href*='/video/']")
-        paquete_dom = {"data": []}
+        paquete_dom = {
+            "__meta__": {"tag_origen": config.tag_activo()},
+            "data": [],
+        }
         ids_encontrados = set()
 
         for e in enlaces:
@@ -147,7 +150,17 @@ def analizar_trafico_red(response):
                             )
 
                             with open(ruta_completa, "w", encoding="utf-8") as f:
-                                json.dump(datos, f, indent=4, ensure_ascii=False)
+                                json.dump(
+                                    {
+                                        "__meta__": {
+                                            "tag_origen": config.tag_activo()
+                                        },
+                                        "data": datos,
+                                    },
+                                    f,
+                                    indent=4,
+                                    ensure_ascii=False,
+                                )
 
                             print(
                                 f"\r{' ' * 110}\r🌟 [¡NUEVO LOTE!] Guardado en: {config.DIR_CAPTURAS}/{nombre_archivo} (Aporta {len(nuevos_ids)} videos nuevos)"

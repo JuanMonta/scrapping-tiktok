@@ -49,6 +49,13 @@ SCRAPPING_MODE = ScrappingMode.TAG
 TAG = "hardwarepc"
 SEARCH = "cosmos"
 
+
+def tag_activo():
+    """Etiqueta/nicho con el que se ejecuta la sesión actual de scraping."""
+    if SCRAPPING_MODE == ScrappingMode.TAG:
+        return TAG
+    return SEARCH
+
 # NO tocar: Cuando el modo de scrapping es 'search' el navegador necesita una firma de tiempo rea actualizada
 TIMESTAMP_ACTUAL = int(time.time() * 1000)
 

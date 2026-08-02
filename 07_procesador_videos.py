@@ -65,8 +65,10 @@ def procesar_videos():
     cursor = conexion.cursor()
     try:
         # Obtener URLs nuevas esperando en la cola
-        cursor.execute("SELECT url FROM cola_enlaces;")
-        urls_cola = [fila[0] for fila in cursor.fetchall()]
+        cursor.execute("SELECT url, tag_origen FROM cola_enlaces;")
+        filas_cola = cursor.fetchall()
+        urls_cola = [fila[0] for fila in filas_cola]
+        tag_por_url = {fila[0]: (fila[1] or "desconocido") for fila in filas_cola}
 
         # Obtener videos antiguos ACTIVOS que necesitan actualización de métricas (>= 7 días)
         cursor.execute(
@@ -222,6 +224,7 @@ def procesar_videos():
                         or info_video.get("repost_count", 0)
                         or 0
                     )
+                    guardados = info_video.get("collect_count", 0) or 0
 
                     if es_nuevo:
                         fecha_raw = str(info_video.get("upload_date", ""))
@@ -229,17 +232,20 @@ def procesar_videos():
                             fecha_limpia = (
                                 f"{fecha_raw[:4]}-{fecha_raw[4:6]}-{fecha_raw[6:8]}"
                             )
+                            fecha_dt_sql = f"{fecha_limpia} 00:00:00"
                         else:
                             fecha_limpia = (
                                 config.FECHA_FALLBACK_SQL
                             )  # Fecha de respaldo en caso de error
+                            fecha_dt_sql = None
 
                         cursor.execute(
                             """
                             INSERT IGNORE INTO videos (
                                 id_video, url_origen, titulo, descripcion, duracion_segundos,
-                                musica_cancion, musica_artista, fecha_publicacion_original, fecha_primer_scraping, estado
-                            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'ACTIVO')
+                                musica_cancion, musica_artista, fecha_publicacion_original, fecha_publicacion_dt,
+                                fecha_primer_scraping, tag_origen, estado
+                            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'ACTIVO')
                         """,
                             (
                                 video_id,
@@ -250,14 +256,16 @@ def procesar_videos():
                                 info_video.get("track", "Desconocido"),
                                 info_video.get("artist", "Desconocido"),
                                 fecha_limpia,
+                                fecha_dt_sql,
                                 ahora.strftime("%Y-%m-%d %H:%M:%S"),
+                                tag_por_url.get(url, "desconocido"),
                             ),
                         )
 
                         cursor.execute(
                             """
-                            INSERT INTO historial_metricas (id_video, fecha_revision, dias_de_antiguedad, vistas, likes, comentarios, compartidos)
-                            VALUES (%s, %s, 0, %s, %s, %s, %s)
+                            INSERT INTO historial_metricas (id_video, fecha_revision, dias_de_antiguedad, vistas, likes, comentarios, compartidos, guardados)
+                            VALUES (%s, %s, 0, %s, %s, %s, %s, %s)
                         """,
                             (
                                 video_id,
@@ -266,6 +274,7 @@ def procesar_videos():
                                 likes,
                                 comentarios_cnt,
                                 compartidos,
+                                guardados,
                             ),
                         )
 
@@ -305,8 +314,8 @@ def procesar_videos():
                     elif dias_pasados is not None:
                         cursor.execute(
                             """
-                            INSERT INTO historial_metricas (id_video, fecha_revision, dias_de_antiguedad, vistas, likes, comentarios, compartidos)
-                            VALUES (%s, %s, %s, %s, %s, %s, %s)
+                            INSERT INTO historial_metricas (id_video, fecha_revision, dias_de_antiguedad, vistas, likes, comentarios, compartidos, guardados)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                         """,
                             (
                                 video_id,
@@ -316,6 +325,7 @@ def procesar_videos():
                                 likes,
                                 comentarios_cnt,
                                 compartidos,
+                                guardados,
                             ),
                         )
                         print(
