@@ -13,11 +13,13 @@ DESCRIPCIÓN:
 =============================================================================
 """
 
-import os
 import json
-import time
+import os
 import random
+import time
+
 from playwright.sync_api import sync_playwright
+
 import config
 import utils
 
