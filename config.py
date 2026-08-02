@@ -11,6 +11,7 @@ DESCRIPCIÓN:
 import os
 import time
 from enum import Enum
+
 from dotenv import load_dotenv
 
 # Cargar las variables del archivo .env al entorno de la computadora
@@ -297,7 +298,7 @@ BD_CONFIG = {
     "host": os.getenv(
         "DB_HOST", "localhost"
     ),  # El segundo argumento es un valor por defecto
-    "port": int(os.getenv("DB_PORT", 3306)),
+    "port": int(os.getenv("DB_PORT", "3306")),
     "user": os.getenv("DB_USER", "root"),
     "password": os.getenv("DB_PASSWORD", ""),
     "database": os.getenv("DB_DATABASE"),
