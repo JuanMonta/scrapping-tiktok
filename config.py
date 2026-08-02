@@ -50,11 +50,30 @@ TAG = "hardwarepc"
 SEARCH = "cosmos"
 
 
-def tag_activo():
-    """Etiqueta/nicho con el que se ejecuta la sesión actual de scraping."""
-    if SCRAPPING_MODE == ScrappingMode.TAG:
-        return TAG
-    return SEARCH
+def fuente_descubrimiento():
+    """Fuente de descubrimiento de los videos de la sesión actual.
+
+    Valores normalizados y auto-descriptivos:
+      - 'tag:<tag>'    -> feed de un hashtag (modo lista con SCRAPPING_MODE=TAG)
+      - 'search:<q>'   -> búsqueda (modo lista con SCRAPPING_MODE=SEARCH)
+      - 'fyp'          -> feed 'Para Ti' / aleatorio (modo individual o manual)
+
+    Importante: los modos que cargan la portada principal de TikTok (individual
+    y manual) muestran videos ALEATORIOS, no del tag configurado. Por eso su
+    fuente es 'fyp', no 'tag:...'. Esto mantiene honesta la metadata analítica.
+    """
+    if (
+        SCRAPPING_MODE == ScrappingMode.TAG
+        and SCROLL_MODE == ScrollMode.AUTO_VIDEO_LIST
+    ):
+        return f"tag:{TAG}"
+    if (
+        SCRAPPING_MODE == ScrappingMode.SEARCH
+        and SCROLL_MODE == ScrollMode.AUTO_VIDEO_LIST
+    ):
+        return f"search:{SEARCH}"
+    return "fyp"
+
 
 # NO tocar: Cuando el modo de scrapping es 'search' el navegador necesita una firma de tiempo rea actualizada
 TIMESTAMP_ACTUAL = int(time.time() * 1000)
@@ -338,3 +357,15 @@ LLM_TEMPERATURE_CREATIVA = 0.7  # Número Decimal
 # =============================================================================
 DIR_MEMORIA_IA = os.path.join(DIRECTORIO_RAIZ_PROYECTO, "memoria")
 ARCHIVO_PERFIL_MEMORIA_IA = os.path.join(DIR_MEMORIA_IA, "perfil_usuario.txt")
+
+# =============================================================================
+# 8. OVERLAY VISUAL PARA EL OPERADOR (Shadow DOM, NO afecta la red)
+#    Puro feedback visual en el navegador: no sale a la red, no altera el
+#    fingerprint de detección antibot de TikTok.
+# =============================================================================
+
+# Si False, desactiva por completo el overlay (el scraping no cambia nada)
+OVERLAY_ACTIVO = True
+
+# Duración por defecto (segundos) de los toasts de notificación
+OVERLAY_DURACION_TOAST = 7  # Número Entero

@@ -23,11 +23,28 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
+def _columna_existe(cursor, tabla, columna):
+    cursor.execute(
+        """
+        SELECT COUNT(*) FROM information_schema.columns
+        WHERE table_schema = DATABASE()
+          AND table_name = %s
+          AND column_name = %s;
+        """,
+        (tabla, columna),
+    )
+    return cursor.fetchone()[0] > 0
+
+
 def asegurar_columnas_migracion(cursor):
     """Autorepara esquemas viejos agregando columnas nuevas sin perder datos.
 
     Usa 'ADD COLUMN IF NOT EXISTS' (soportado por MariaDB 10.0.2+).
     Las tablas ya deben existir antes de llamar a esta función.
+
+    Incluye la migración de 'tag_origen' -> 'fuente_origen': agrega la nueva
+    columna, copia los datos existentes con el prefijo 'tag:' y elimina la
+    columna vieja (el concepto se amplió de 'tag' a 'fuente de descubrimiento').
     """
     alteraciones = [
         ("videos", "descripcion TEXT"),
@@ -39,29 +56,42 @@ def asegurar_columnas_migracion(cursor):
         ("videos", "transcripcion_whisper LONGTEXT"),
         ("comentarios", "clasificacion_ia VARCHAR(50) DEFAULT 'Sin clasificar'"),
         # === Enriquecimiento para creación de contenido (P1/P2) ===
-        ("videos", "tag_origen VARCHAR(100) DEFAULT 'desconocido'"),
+        ("videos", "fuente_origen VARCHAR(100) DEFAULT 'desconocido'"),
         ("videos", "fecha_publicacion_dt DATETIME NULL"),
         ("videos", "tema_clasificado_ia VARCHAR(100) DEFAULT 'Sin clasificar'"),
         ("historial_metricas", "guardados BIGINT DEFAULT 0"),
-        ("cola_enlaces", "tag_origen VARCHAR(100) DEFAULT 'desconocido'"),
+        ("cola_enlaces", "fuente_origen VARCHAR(100) DEFAULT 'desconocido'"),
     ]
     for tabla, definicion in alteraciones:
         cursor.execute(
             f"ALTER TABLE `{tabla}` ADD COLUMN IF NOT EXISTS {definicion};"
         )
 
-    # Índice para filtrar por nicho (se agrega solo si aún no existe)
+    # Backfill desde esquema antiguo: tag_origen -> fuente_origen ('tag:<valor>')
+    for tabla in ("videos", "cola_enlaces"):
+        if _columna_existe(cursor, tabla, "tag_origen"):
+            cursor.execute(
+                f"""
+                UPDATE `{tabla}`
+                SET `fuente_origen` = CONCAT('tag:', `tag_origen`)
+                WHERE `tag_origen` <> 'desconocido'
+                  AND `fuente_origen` = 'desconocido';
+                """
+            )
+            cursor.execute(f"ALTER TABLE `{tabla}` DROP COLUMN `tag_origen`;")
+
+    # Índice para filtrar por fuente de descubrimiento (se agrega solo si falta)
     cursor.execute(
         """
         SELECT COUNT(*) FROM information_schema.statistics
         WHERE table_schema = DATABASE()
           AND table_name = 'videos'
-          AND index_name = 'idx_tag_origen';
+          AND index_name = 'idx_fuente_origen';
         """
     )
     if cursor.fetchone()[0] == 0:
         cursor.execute(
-            "ALTER TABLE `videos` ADD INDEX `idx_tag_origen` (`tag_origen`);"
+            "ALTER TABLE `videos` ADD INDEX `idx_fuente_origen` (`fuente_origen`);"
         )
 
     print("✅ Migración de columnas verificada (esquemas viejos autoreparados).")
@@ -103,7 +133,7 @@ def inicializar_base_de_datos():
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS `cola_enlaces` (
                 `url` VARCHAR(255) NOT NULL,
-                `tag_origen` VARCHAR(100) DEFAULT 'desconocido',
+                `fuente_origen` VARCHAR(100) DEFAULT 'desconocido',
                 `fecha_agregado` DATETIME NOT NULL,
                 PRIMARY KEY (`url`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -124,14 +154,14 @@ def inicializar_base_de_datos():
                 `musica_artista` VARCHAR(255) DEFAULT 'Desconocido',
                 `fecha_publicacion_original` VARCHAR(50),
                 `fecha_primer_scraping` DATETIME NOT NULL,
-                `tag_origen` VARCHAR(100) DEFAULT 'desconocido',
+                `fuente_origen` VARCHAR(100) DEFAULT 'desconocido',
                 `fecha_publicacion_dt` DATETIME NULL,
                 `tema_clasificado_ia` VARCHAR(100) DEFAULT 'Sin clasificar',
                 `estado` VARCHAR(30) NOT NULL DEFAULT 'ACTIVO',
                 `transcripcion_whisper` LONGTEXT,
                 PRIMARY KEY (`id_video`),
                 KEY `idx_estado` (`estado`),
-                KEY `idx_tag_origen` (`tag_origen`)
+                KEY `idx_fuente_origen` (`fuente_origen`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         """)
 
@@ -213,7 +243,7 @@ def inicializar_base_de_datos():
                 v.id_video,
                 v.url_origen,
                 v.titulo,
-                v.tag_origen,
+                v.fuente_origen,
                 v.estado,
                 v.fecha_publicacion_original,
                 v.fecha_publicacion_dt,

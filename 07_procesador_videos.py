@@ -65,10 +65,10 @@ def procesar_videos():
     cursor = conexion.cursor()
     try:
         # Obtener URLs nuevas esperando en la cola
-        cursor.execute("SELECT url, tag_origen FROM cola_enlaces;")
+        cursor.execute("SELECT url, fuente_origen FROM cola_enlaces;")
         filas_cola = cursor.fetchall()
         urls_cola = [fila[0] for fila in filas_cola]
-        tag_por_url = {fila[0]: (fila[1] or "desconocido") for fila in filas_cola}
+        fuente_por_url = {fila[0]: (fila[1] or "desconocido") for fila in filas_cola}
 
         # Obtener videos antiguos ACTIVOS que necesitan actualización de métricas (>= 7 días)
         cursor.execute(
@@ -244,7 +244,7 @@ def procesar_videos():
                             INSERT IGNORE INTO videos (
                                 id_video, url_origen, titulo, descripcion, duracion_segundos,
                                 musica_cancion, musica_artista, fecha_publicacion_original, fecha_publicacion_dt,
-                                fecha_primer_scraping, tag_origen, estado
+                                fecha_primer_scraping, fuente_origen, estado
                             ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'ACTIVO')
                         """,
                             (
@@ -258,7 +258,7 @@ def procesar_videos():
                                 fecha_limpia,
                                 fecha_dt_sql,
                                 ahora.strftime("%Y-%m-%d %H:%M:%S"),
-                                tag_por_url.get(url, "desconocido"),
+                                fuente_por_url.get(url, "desconocido"),
                             ),
                         )
 

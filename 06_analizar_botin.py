@@ -136,9 +136,7 @@ def buscar_videos_en_capturas():
     archivos_con_datos = 0
     archivos_para_borrar = []
 
-    tag_fallback = (
-        config.TAG if config.SCRAPPING_MODE == config.ScrappingMode.TAG else config.SEARCH
-    )
+    tag_fallback = config.fuente_descubrimiento()
 
     for archivo in archivos:
         ruta_completa = os.path.join(config.DIR_CAPTURAS, archivo)
@@ -155,9 +153,14 @@ def buscar_videos_en_capturas():
         if urls_extraidas:
             archivos_con_datos += 1
             todas_las_urls.update(urls_extraidas)
-            # El tag viene embebido por 05 (__meta__); si falta, usamos el tag activo
+            # El tag/fuente viene embebido por 05 (__meta__); si falta, usamos
+            # la fuente activa de la sesión (compat con capturas viejas: tag_origen)
             meta = datos.get("__meta__", {}) if isinstance(datos, dict) else {}
-            tag_archivo = meta.get("tag_origen") or tag_fallback
+            tag_archivo = (
+                meta.get("fuente_origen")
+                or meta.get("tag_origen")
+                or tag_fallback
+            )
             for u in urls_extraidas:
                 url_a_tag.setdefault(u, tag_archivo)
 
@@ -200,7 +203,7 @@ def buscar_videos_en_capturas():
                 )
                 cursor.executemany(
                     """
-                    INSERT IGNORE INTO cola_enlaces (url, tag_origen, fecha_agregado) 
+                    INSERT IGNORE INTO cola_enlaces (url, fuente_origen, fecha_agregado) 
                     VALUES (%s, %s, NOW());
                     """,
                     [
