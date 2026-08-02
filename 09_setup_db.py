@@ -7,18 +7,57 @@ DESCRIPCIÓN:
     Crea la base de datos, establece el juego de caracteres utf8mb4 (para emojis),
     construye la tabla de cola temporal ('cola_enlaces') y el esquema relacional
     normalizado con seguimiento de videos activos o caídos/baneados.
+
+    Es IDEMPOTENTE y AUTOREPARABLE: puede ejecutarse varias veces y además
+    agrega columnas nuevas a esquemas antiguos sin perder los datos existentes.
 =============================================================================
 """
 
+import sys
+
 import pymysql
+
 import config
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
+def asegurar_columnas_migracion(cursor):
+    """Autorepara esquemas viejos agregando columnas nuevas sin perder datos.
+
+    Usa 'ADD COLUMN IF NOT EXISTS' (soportado por MariaDB 10.0.2+).
+    Las tablas ya deben existir antes de llamar a esta función.
+    """
+    alteraciones = [
+        ("videos", "descripcion TEXT"),
+        ("videos", "duracion_segundos INT DEFAULT 0"),
+        ("videos", "musica_cancion VARCHAR(255) DEFAULT 'Desconocido'"),
+        ("videos", "musica_artista VARCHAR(255) DEFAULT 'Desconocido'"),
+        ("videos", "fecha_publicacion_original VARCHAR(50)"),
+        ("videos", "estado VARCHAR(30) NOT NULL DEFAULT 'ACTIVO'"),
+        ("videos", "transcripcion_whisper LONGTEXT"),
+        ("comentarios", "clasificacion_ia VARCHAR(50) DEFAULT 'Sin clasificar'"),
+    ]
+    for tabla, definicion in alteraciones:
+        cursor.execute(
+            f"ALTER TABLE `{tabla}` ADD COLUMN IF NOT EXISTS {definicion};"
+        )
+    print("✅ Migración de columnas verificada (esquemas viejos autoreparados).")
 
 
 def inicializar_base_de_datos():
+    nombre_bd = config.BD_CONFIG["database"]
+    if not nombre_bd:
+        print("\n[ERROR] No se definió 'DB_DATABASE' en el archivo .env.")
+        print("Añade una línea como: DB_DATABASE=tiktok_analytics")
+        return
+
     print(
         f"🔌 Conectando al servidor {config.MOTOR_BD.upper()} en {config.BD_CONFIG['host']}..."
     )
 
+    conexion = None
     try:
         conexion = pymysql.connect(
             host=config.BD_CONFIG["host"],
@@ -29,7 +68,6 @@ def inicializar_base_de_datos():
         )
         cursor = conexion.cursor()
 
-        nombre_bd = config.BD_CONFIG["database"]
         cursor.execute(
             f"CREATE DATABASE IF NOT EXISTS `{nombre_bd}` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
         )
@@ -135,11 +173,25 @@ def inicializar_base_de_datos():
             "🎉 ¡Tabla `embeddings_videos` creada exitosamente! Lista para recibir inteligencia."
         )
 
+        # Autoreparación de esquemas antiguos (después de garantizar que las tablas existen)
+        asegurar_columnas_migracion(cursor)
+
+        # Verificación final: listamos las tablas reales
+        cursor.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = %s ORDER BY table_name;",
+            (nombre_bd,),
+        )
+        tablas = [fila[0] for fila in cursor.fetchall()]
+        print("\n📋 Tablas verificadas en la base de datos:")
+        for t in tablas:
+            print(f"   - {t}")
+
     except pymysql.MySQLError as e:
         print(f"\n❌ Error de MariaDB: {e}")
     finally:
-        if "conexion" in locals() and conexion.open:
-            cursor.close()
+        if conexion is not None and conexion.open:
+            if "cursor" in locals():
+                cursor.close()
             conexion.close()
             print("🔌 Conexión cerrada.")
 
