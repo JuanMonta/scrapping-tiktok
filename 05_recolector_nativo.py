@@ -16,12 +16,15 @@ DESCRIPCIÓN:
 import json
 import os
 import random
+import subprocess
 import sys
+import threading
 import time
 
 from playwright.sync_api import sync_playwright
 
 import config
+import overlay
 import utils
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -48,7 +51,7 @@ def cosechar_dom_en_pantalla(pagina):
     try:
         enlaces = pagina.query_selector_all("a[href*='/video/']")
         paquete_dom = {
-            "__meta__": {"tag_origen": config.tag_activo()},
+            "__meta__": {"fuente_origen": config.fuente_descubrimiento()},
             "data": [],
         }
         ids_encontrados = set()
@@ -153,7 +156,7 @@ def analizar_trafico_red(response):
                                 json.dump(
                                     {
                                         "__meta__": {
-                                            "tag_origen": config.tag_activo()
+                                            "fuente_origen": config.fuente_descubrimiento()
                                         },
                                         "data": datos,
                                     },
@@ -189,6 +192,13 @@ def navegar_modo_tag_search(pagina):
     )
 
     pagina.goto(config.URL_PRINCIPAL_TIKTOK, timeout=60000)
+    overlay.mostrar_toast(
+        pagina,
+        "🌡️ Calentando sesión",
+        f"Portada de TikTok... observando por {tiempo_observacion}s para inicializar cookies.",
+        tipo="alerta",
+        duracion=max(5, int(tiempo_observacion) + 1),
+    )
     utils.espera_dinamica(
         pagina,
         tiempo_observacion,
@@ -223,10 +233,74 @@ def navegar_modo_tag_search(pagina):
         # --- MODO TAG: NAVEGACIÓN DIRECTA ESTÁNDAR ---
         print(f"🏷️ [Modo Tag] Navegando directamente a: {config.URL_OBJETIVO}...")
 
+    # La navegación al objetivo (arriba) DESTRUYE cualquier toast del
+    # calentamiento, porque recrea la página completa. Lo re-mostramos aquí
+    # para que el operador siempre vea confirmación de que el radar quedó
+    # activo en la página final.
+    overlay.mostrar_toast(
+        pagina,
+        "🛰️ Radar activo en el objetivo",
+        "Sesión calentada. Observando el feed...",
+        tipo="ok",
+        duracion=config.OVERLAY_DURACION_TOAST,
+    )
 
-def iniciar_recoleccion_persistente():
-    print("Iniciando navegador con Perfil Persistente... 🥷")
 
+def cerrar_pestanas_abiertas(contexto):
+    """Cierra TODAS las pestañas abiertas del contexto (best-effort).
+
+    Se usa al detener el script para que el perfil persistente no guarde
+    pestañas abiertas que Edge restauraría al re-lanzar. Nunca lanza errores
+    (el navegador puede ya estar muerto si se cerró con el botón X).
+    """
+    if contexto is None:
+        return 0
+    try:
+        paginas = list(contexto.pages)
+        for p in paginas:
+            try:
+                p.close()
+            except Exception:
+                pass
+        return len(paginas)
+    except Exception:
+        return 0
+
+
+def matar_msedge_de_nuestra_sesion():
+    """Best-effort: mata procesos msedge cuyo perfil coincida con DIR_SESSION.
+
+    Solo toca procesos cuyo command-line referencia nuestra carpeta de sesión,
+    así que NO cierra otras ventanas de Edge que el usuario tenga abiertas.
+    Se usa al apagar para liberar el candado del perfil y evitar huérfanos
+    cuando el Ctrl+C dejó la conexión de Playwright en estado intermedio.
+    """
+    perfil = config.DIR_SESSION.replace("\\", "\\\\")
+    consulta = (
+        "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | "
+        f"Where-Object {{ $_.CommandLine -match '{perfil}' }} | "
+        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+    )
+    try:
+        subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", consulta],
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+    except Exception:
+        pass
+
+
+def correr_radar_en_hilo():
+    """Ejecuta todo el radar (Playwright) en un hilo dedicado.
+
+    Playwright en modo sync RETRASA el KeyboardInterrupt durante sus llamadas
+    (goto, wait_for_timeout, evaluate...), por lo que un Ctrl+C podía dejar el
+    proceso colgado hasta que la llamada en curso terminara. Al correr todo el
+    motor en un hilo, el hilo principal se queda en un simple time.sleep donde
+    el Ctrl+C se dispara al instante y termina el proceso sin esperar a nadie.
+    """
     with sync_playwright() as p:
         try:
             print(
@@ -251,9 +325,23 @@ def iniciar_recoleccion_persistente():
             )
 
             contexto.add_init_script("delete Navigator.prototype.webdriver;")
+            overlay.instalar_overlay(contexto)
             contexto.on("response", analizar_trafico_red)
 
-            pagina = contexto.pages[0] if contexto.pages else contexto.new_page()
+            # 🧹 Limpieza de pestañas heredadas: si la sesión anterior se cerró
+            # con el botón X de Edge, el perfil persistente restaura sus pestañas.
+            # Cerramos TODAS las heredadas y abrimos una única pestaña limpia.
+            paginas_heredadas = list(contexto.pages)
+            for p in paginas_heredadas:
+                try:
+                    p.close()
+                except Exception:
+                    pass
+            if paginas_heredadas:
+                print(
+                    f"🧹 Cerradas {len(paginas_heredadas)} pestaña(s) de la sesión anterior."
+                )
+            pagina = contexto.new_page()
 
             # =================================================================
             # -----------------------------------------------------------------
@@ -290,6 +378,13 @@ def iniciar_recoleccion_persistente():
                     1,
                 )
                 pagina.goto(config.URL_PRINCIPAL_TIKTOK, timeout=60000)
+                overlay.mostrar_toast(
+                    pagina,
+                    "🌡️ Calentando sesión",
+                    f"Portada de TikTok... observando por {tiempo_observacion}s.",
+                    tipo="alerta",
+                    duracion=max(5, int(tiempo_observacion) + 1),
+                )
                 utils.espera_dinamica(
                     pagina,
                     tiempo_observacion,
@@ -349,6 +444,12 @@ def iniciar_recoleccion_persistente():
                             print(
                                 "🔄 Recargando la pestaña para vaciar la memoria RAM y mantener la fluidez visual..."
                             )
+                            overlay.mostrar_toast(
+                                pagina,
+                                "🧹 Limpiando memoria RAM",
+                                f"{nodos_dom_actuales} videos acumulados. Recargando pestaña...",
+                                tipo="ok",
+                            )
 
                             try:
                                 # Reutilizamos tu método limpio: va a portada, asienta cookies y vuelve a la pestaña Vídeos
@@ -378,6 +479,9 @@ def iniciar_recoleccion_persistente():
                         1,
                     )
                     tiempo_espera_scroll_milis = int(tiempo_espera_scroll * 1000)
+                    overlay.contador_badge(
+                        pagina, "📜 Explorando el feed", tiempo_espera_scroll
+                    )
                     pagina.wait_for_timeout(tiempo_espera_scroll_milis)
 
                     # Verificamos el radar de red: ¿Creció nuestro botín?
@@ -408,6 +512,13 @@ def iniciar_recoleccion_persistente():
                             ),
                             1,
                         )
+                        overlay.mostrar_toast(
+                            pagina,
+                            "☕ Reanudando el feed",
+                            f"Pausa de lectura antes de refrescar ({tiempo_pausa_reload}s)...",
+                            tipo="alerta",
+                            duracion=max(5, int(tiempo_pausa_reload) + 1),
+                        )
                         utils.espera_dinamica(
                             pagina,
                             tiempo_pausa_reload,
@@ -429,6 +540,13 @@ def iniciar_recoleccion_persistente():
                                     config.PAGE_ON_RELOAD_VIDEO_LIST_WAIT_TIME_MAX,
                                 ),
                                 1,
+                            )
+                            overlay.mostrar_toast(
+                                pagina,
+                                "✅ Contenido fresco cargado",
+                                f"Observando el nuevo feed por {tiempo_observacion}s...",
+                                tipo="ok",
+                                duracion=max(5, int(tiempo_observacion) + 1),
                             )
                             utils.espera_dinamica(
                                 pagina,
@@ -460,6 +578,13 @@ def iniciar_recoleccion_persistente():
                 )
                 pagina.goto(config.URL_PRINCIPAL_TIKTOK, timeout=60000)
 
+                overlay.mostrar_toast(
+                    pagina,
+                    "🌡️ Calentando sesión",
+                    f"Portada de TikTok... observando por {tiempo_observacion}s.",
+                    tipo="alerta",
+                    duracion=max(5, int(tiempo_observacion) + 1),
+                )
                 utils.espera_dinamica(
                     pagina,
                     tiempo_observacion,
@@ -519,12 +644,16 @@ def iniciar_recoleccion_persistente():
                         )
                         tipo_vista = "⭐ [Alta retención]"
 
+                    overlay.contador_badge(
+                        pagina,
+                        f"📺 Video {videos_vistos_sesion}/{limite_para_recargar} · {tipo_vista.strip()}",
+                        tiempo_espera,
+                    )
                     utils.espera_dinamica(
                         pagina,
                         tiempo_espera,
                         f"  📺 Video #{videos_vistos_sesion:02d}/{limite_para_recargar} | {tipo_vista} -> Esperando {tiempo_espera}s...",
                     )
-
                     # ¿Alcanzamos el límite higiénico para liberar memoria RAM?
                     if videos_vistos_sesion >= limite_para_recargar:
                         print(
@@ -538,6 +667,13 @@ def iniciar_recoleccion_persistente():
                                 config.PAGE_TIME_TO_RELOAD_MAX,
                             ),
                             1,
+                        )
+                        overlay.mostrar_toast(
+                            pagina,
+                            "🧹 Liberando memoria",
+                            f"Refrescando pestaña para destruir reproductores acumulados ({pausa_recarga}s)...",
+                            tipo="alerta",
+                            duracion=max(5, int(pausa_recarga) + 1),
                         )
                         utils.espera_dinamica(
                             pagina,
@@ -559,6 +695,13 @@ def iniciar_recoleccion_persistente():
                                 ),
                                 1,
                             )
+                            overlay.mostrar_toast(
+                                pagina,
+                                "✅ Contenido fresco cargado",
+                                f"Observando el nuevo feed por {tiempo_observacion}s...",
+                                tipo="ok",
+                                duracion=max(5, int(tiempo_observacion) + 1),
+                            )
                             utils.espera_dinamica(
                                 pagina,
                                 tiempo_observacion,
@@ -579,19 +722,24 @@ def iniciar_recoleccion_persistente():
                             f"✅ Memoria liberada. Próxima recarga programada en {limite_para_recargar} videos.\n"
                         )
 
-        except KeyboardInterrupt:
-            print("\nDeteniendo el radar de forma segura por el usuario...")
-            print(
-                "Apagando el motor sin esperar a Playwright para evitar bloqueos de CPU..."
-            )
-            # Usamos os._exit(0) para matar el proceso de Python instantáneamente.
-            # Esto evita el bucle infinito y mantiene tu procesador a 48 grados.
-            os._exit(0)
         except Exception as e:
             print(f"\n[ERROR] Ocurrió un fallo general: {e}")
         finally:
             if "contexto" in locals():
                 print("Limpiando procesos y cerrando navegador...")
+                # Watchdog: si el navegador se cerró con la X (o murió), los
+                # calls de Playwright pueden bloquearse para siempre. Este hilo
+                # fuerza la salida a los pocos segundos (evita colgado y CPU).
+                def _salida_forzada():
+                    time.sleep(6)
+                    os._exit(0)
+
+                threading.Thread(target=_salida_forzada, daemon=True).start()
+                # 1ª seguridad: cerramos explícitamente todas las pestañas para
+                # que el perfil no guarde estado que Edge restauraría después.
+                cerradas = cerrar_pestanas_abiertas(contexto)
+                if cerradas:
+                    print(f"  🧹 Cerradas {cerradas} pestaña(s) antes de apagar.")
                 try:
                     # Le damos 2 segundos al sistema para estabilizar la red antes de cortar
                     time.sleep(2)
@@ -599,6 +747,34 @@ def iniciar_recoleccion_persistente():
                 except Exception:
                     # Si el navegador ya se cerró a la fuerza por el Ctrl+C, ignoramos el error
                     pass
+
+
+def iniciar_recoleccion_persistente():
+    print("Iniciando navegador con Perfil Persistente... 🥷")
+
+    hilo_radar = threading.Thread(target=correr_radar_en_hilo, daemon=True)
+    hilo_radar.start()
+
+    try:
+        # El hilo principal solo espera. Mientras tanto un Ctrl+C cae en este
+        # time.sleep y se dispara al INSTANTE (a diferencia de dentro de
+        # Playwright, que retrasaba la interrupción).
+        while hilo_radar.is_alive():
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        print(
+            "\nDeteniendo el radar de forma segura por el usuario...",
+            flush=True,
+        )
+        print(
+            "Apagando el motor sin esperar a Playwright para evitar bloqueos de CPU...",
+            flush=True,
+        )
+        # Matamos cualquier msedge de nuestra sesión para liberar el candado del
+        # perfil y evitar huérfanos; luego terminamos el proceso al instante.
+        # NO se toca Playwright desde aquí: el hilo muere con el proceso.
+        matar_msedge_de_nuestra_sesion()
+        os._exit(0)
 
 
 if __name__ == "__main__":
