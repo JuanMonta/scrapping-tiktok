@@ -132,8 +132,13 @@ def buscar_videos_en_capturas():
         f"Detectados {len(archivos)} archivos en '{config.DIR_CAPTURAS}'. Procesando botín..."
     )
     todas_las_urls = set()
+    url_a_tag = {}
     archivos_con_datos = 0
     archivos_para_borrar = []
+
+    tag_fallback = (
+        config.TAG if config.SCRAPPING_MODE == config.ScrappingMode.TAG else config.SEARCH
+    )
 
     for archivo in archivos:
         ruta_completa = os.path.join(config.DIR_CAPTURAS, archivo)
@@ -150,6 +155,11 @@ def buscar_videos_en_capturas():
         if urls_extraidas:
             archivos_con_datos += 1
             todas_las_urls.update(urls_extraidas)
+            # El tag viene embebido por 05 (__meta__); si falta, usamos el tag activo
+            meta = datos.get("__meta__", {}) if isinstance(datos, dict) else {}
+            tag_archivo = meta.get("tag_origen") or tag_fallback
+            for u in urls_extraidas:
+                url_a_tag.setdefault(u, tag_archivo)
 
         # Si el archivo se leyó bien (tenga o no videos útiles), lo marcamos para borrar
         archivos_para_borrar.append(ruta_completa)
@@ -190,10 +200,13 @@ def buscar_videos_en_capturas():
                 )
                 cursor.executemany(
                     """
-                    INSERT IGNORE INTO cola_enlaces (url, fecha_agregado) 
-                    VALUES (%s, NOW());
+                    INSERT IGNORE INTO cola_enlaces (url, tag_origen, fecha_agregado) 
+                    VALUES (%s, %s, NOW());
                     """,
-                    [(url,) for url in sorted(urls_realmente_nuevas)],
+                    [
+                        (url, url_a_tag.get(url, tag_fallback))
+                        for url in sorted(urls_realmente_nuevas)
+                    ],
                 )
                 insertados_nuevos = cursor.rowcount
             else:
