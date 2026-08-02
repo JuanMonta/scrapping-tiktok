@@ -128,13 +128,84 @@ USER_AGENT_COMUN = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
 # El ID del contenedor de <script> que almacena la base de datos JSON de la página
 SELECTOR_CONTAINER_TIKTOK = "__UNIVERSAL_DATA_FOR_REHYDRATION__"
 
-# Palabras clave utilizadas por el sistema de autopsia para detectar bloqueos o captchas
+# =============================================================================
+# PALABRAS CLAVE DE CONTROL PARA
+# Detectan si TikTok cambió sus sistemas de seguridad o bloqueó la sesión.
+# Agrupadas por categoría de riesgo para el semáforo final.
+# =============================================================================
+CONTROL_SEGURIDAD_POR_CATEGORIA = {
+    # Sistemas de seguridad de Bytedance
+    "Antibot / Verificacion": [
+        "verify",
+        "slardar",
+        "bm_verify",
+        "msToken",
+        "ttwid",
+        "odin_token",
+        "x-bogus",
+        "secsdk",
+        "secu_reason",
+        "risk_control",
+    ],
+    "Captcha / Riesgo": [
+        "captcha",
+        "challenge",
+        "risk",
+        "_ab",
+        "abnormal",
+        "grecaptcha",
+    ],
+    "Bloqueo / Login": [
+        "login",
+        "block",
+        "blocked",
+        "denied",
+        "forbidden",
+        "access denied",
+        "unavailable",
+        "403",
+        "unusual traffic",
+    ],
+    "Error / Limite": [
+        "something went wrong",
+        "oops",
+        "error",
+        "too many requests",
+        "rate limit",
+        "refresh",
+        "try again",
+        "network error",
+    ],
+}
+
+# Lista plana de todas las palabras (mantiene compatibilidad con otros scripts)
 PALABRAS_CONTROL_SEGURIDAD = [
-    "verify",
-    "captcha",
-    "security",
-    "login",
+    palabra for grupo in CONTROL_SEGURIDAD_POR_CATEGORIA.values() for palabra in grupo
+]
+
+# Palabras CRÍTICAS de alto valor: solo aparecen cuando hay un bloqueo o error real.
+# NO confundir con las anteriores (nombres de SDK), que son normales en una pagina sana.
+PALABRAS_CONTROL_CRITICAS = [
     "something went wrong",
+    "unusual traffic",
+    "access denied",
+    "rate limit",
+    "too many requests",
+    "forbidden",
+    "unavailable in your region",
+    "verification required",
+    "prove you're human",
+    "you've been blocked",
+    "detected unusual traffic",
+    "please wait while we verify",
+]
+
+# Contenedores de datos JSON que TikTok inyecta dentro de <script> (rehidratación)
+CONTENEDORES_DATOS_SCRIPT = [
+    "__UNIVERSAL_DATA_FOR_REHYDRATION__",
+    "__NEXT_DATA__",
+    "__INITIAL_STATE__",
+    "SIGI_STATE",
 ]
 
 # Filtros para interceptar solo llamadas de datos de la API de TikTok
