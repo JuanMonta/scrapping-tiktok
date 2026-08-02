@@ -5,16 +5,17 @@ ARCHIVO: 01_recolector_tiktok.py
 ORDEN DE EJECUCIÓN: Primero (Flujo de Diagnóstico / Emergencia)
 
 DESCRIPCIÓN:
-    Conecta de forma segura con una instancia externa del navegador (ej. Docker en puerto 9222).
     Navega al tag objetivo, espera la carga de la red y extrae el código HTML crudo completo,
     guardándolo localmente en 'diagnostico/contenido_tiktok.html'.
     Es ideal para tomar una "fotografía técnica" del estado de la página ante posibles bloqueos.
 =============================================================================
 """
 
-from playwright.sync_api import sync_playwright
-import time
 import os
+import time
+
+from playwright.sync_api import sync_playwright
+
 import config
 
 
