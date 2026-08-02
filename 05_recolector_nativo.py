@@ -16,12 +16,16 @@ DESCRIPCIÓN:
 import json
 import os
 import random
+import sys
 import time
 
 from playwright.sync_api import sync_playwright
 
 import config
 import utils
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 # Configuración de rutas
 # Aseguramos la creación de carpetas utilizando las rutas centralizadas
