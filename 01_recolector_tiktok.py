@@ -336,6 +336,12 @@ if __name__ == "__main__":
             resultado["total_enlaces_video"],
             resultado["archivo_html"],
         )
+    except KeyboardInterrupt:
+        logger.info(
+            "Ejecución interrumpida por el usuario (Ctrl+C). "
+            "El navegador se cerró correctamente (bloque finally)."
+        )
+        raise SystemExit(130) from None
     except RecolectorError as e:
         logger.error(f"El flujo de diagnóstico falló: {e}")
         raise SystemExit(1) from e

@@ -248,4 +248,9 @@ def buscar_videos_en_capturas():
 
 
 if __name__ == "__main__":
-    buscar_videos_en_capturas()
+    try:
+        buscar_videos_en_capturas()
+    except KeyboardInterrupt:
+        print("\n⏹️ Ejecución interrumpida por el usuario (Ctrl+C).")
+        print("Capturas no ingeridas conservadas en disco. La próxima ejecución reanudará.")
+        raise SystemExit(130) from None

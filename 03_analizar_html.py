@@ -14,6 +14,7 @@ DESCRIPCIÓN:
 
 import json
 import re
+
 import config
 
 
@@ -77,9 +78,13 @@ def analizar_rehydration_local():
                 "[Error] No se pudo extraer el JSON. El patrón de la expresión regular falló."
             )
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - el diagnostico debe reportar cualquier fallo
         print(f"Error durante el análisis del JSON: {e}")
 
 
 if __name__ == "__main__":
-    analizar_rehydration_local()
+    try:
+        analizar_rehydration_local()
+    except KeyboardInterrupt:
+        print("\n⏹️ Ejecución interrumpida por el usuario (Ctrl+C).")
+        raise SystemExit(130) from None
