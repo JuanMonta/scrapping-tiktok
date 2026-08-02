@@ -197,4 +197,9 @@ def inicializar_base_de_datos():
 
 
 if __name__ == "__main__":
-    inicializar_base_de_datos()
+    try:
+        inicializar_base_de_datos()
+    except KeyboardInterrupt:
+        print("\n⏹️ Ejecución interrumpida por el usuario (Ctrl+C).")
+        print("Los cambios ya aplicados quedaron registrados (DDL se auto-confirma).")
+        raise SystemExit(130) from None

@@ -173,4 +173,9 @@ def iniciar_transcripcion_pipeline():
 
 
 if __name__ == "__main__":
-    iniciar_transcripcion_pipeline()
+    try:
+        iniciar_transcripcion_pipeline()
+    except KeyboardInterrupt:
+        print("\n⏹️ Ejecución interrumpida por el usuario (Ctrl+C).")
+        print("Los audios pendientes se transcribirán en la próxima ejecución.")
+        raise SystemExit(130) from None

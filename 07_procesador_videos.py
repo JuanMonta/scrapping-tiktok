@@ -345,4 +345,9 @@ def procesar_videos():
 
 
 if __name__ == "__main__":
-    procesar_videos()
+    try:
+        procesar_videos()
+    except KeyboardInterrupt:
+        print("\n⏹️ Ejecución interrumpida por el usuario (Ctrl+C).")
+        print("Conexión liberada. Los enlaces no procesados permanecen en la cola.")
+        raise SystemExit(130) from None

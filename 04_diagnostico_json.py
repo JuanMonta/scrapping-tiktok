@@ -13,6 +13,7 @@ DESCRIPCIÓN:
 """
 
 import json
+
 import config
 
 
@@ -34,7 +35,7 @@ def analizar_detalles_contexto():
         # Buscamos si existe alguna advertencia o parámetro de bot
         bot_keys = [
             k
-            for k in app_context.keys()
+            for k in app_context
             if "bot" in k.lower() or "abnormal" in k.lower()
         ]
         if bot_keys:
@@ -46,9 +47,13 @@ def analizar_detalles_contexto():
                 "\n--> No se detectaron llaves de bloqueo por bot explícitas en el contexto."
             )
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - el diagnostico debe reportar cualquier fallo
         print(f"Error al analizar el JSON: {e}")
 
 
 if __name__ == "__main__":
-    analizar_detalles_contexto()
+    try:
+        analizar_detalles_contexto()
+    except KeyboardInterrupt:
+        print("\n⏹️ Ejecución interrumpida por el usuario (Ctrl+C).")
+        raise SystemExit(130) from None

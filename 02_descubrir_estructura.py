@@ -230,7 +230,7 @@ def ejecutar_diagnostico():
         print(
             "  (Los nombres de SDK como verify/captcha/login son NORMALES en una pagina sana)"
         )
-        reporte, total = barrido_palabras_control(html)
+        reporte, _total = barrido_palabras_control(html)
         for categoria, datos in reporte.items():
             print(f"  [{categoria}] total: {datos['total']}")
             if datos["palabras"]:
@@ -252,9 +252,13 @@ def ejecutar_diagnostico():
             print("  Frases criticas encontradas: 0")
         print(f"  Nivel: {nivel}")
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - el diagnostico debe reportar cualquier fallo
         print(f"Error en el diagnostico: {e}")
 
 
 if __name__ == "__main__":
-    ejecutar_diagnostico()
+    try:
+        ejecutar_diagnostico()
+    except KeyboardInterrupt:
+        print("\n⏹️ Ejecución interrumpida por el usuario (Ctrl+C).")
+        raise SystemExit(130) from None
